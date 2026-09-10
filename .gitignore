@@ -1,0 +1,46 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+
+# Environment variables and secrets
+.env
+.env.local
+*.key
+
+# Google ADK local storage and SQLite DBs
+.adk/
+*.db
+*.sqlite
+*.sqlite3
+
+# LaTeX temporary files, sources and PDFs (internship report / university notes)
+*.aux
+*.fls
+*.fdb_latexmk
+*.log
+*.out
+*.synctex.gz
+*.toc
+*.bbl
+*.blg
+*.pdf
+*.tex
+
+# Testing and scratch directories
+adk-testing-weather/
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

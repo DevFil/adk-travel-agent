@@ -1,0 +1,960 @@
+
+Priceline.com is an online travel agency for finding discount rates for travel-related purchases such as airline tickets and hotel stays. The company facilitates the provision of travel services from its suppliers to its clients.
+
+Lets you search hotels, cars for rent, flights.
+
+📬 Support: tipsters@rapi.one | https://t.me/api_tipsters
+
+✈️ Other Travel API: https://rapi.one/travel/
+
+priceline.com | Lets you search hotels, cars for rent, flights. **Support**: tipsters@rapi.one / t.me/api_tipsters
+
+Priceline API Complete Tutorial
+Table of Contents
+Introduction
+Getting Started
+API Overview
+Authentication
+Common Data Types & Enums
+Hotels API
+V1 Hotels Endpoints
+V2 Hotels Endpoints
+Flights API
+V1 Flights Endpoints
+V2 Flights Endpoints
+Car Rentals API
+V1 Car Rentals Endpoints
+V2 Car Rentals Endpoints
+Code Examples
+Error Handling
+Best Practices
+Support
+Introduction
+Priceline.com is an online travel agency for finding discount rates for travel-related purchases such as airline tickets, hotel stays, and car rentals. This API provides programmatic access to search and book travel services.
+
+Base URL: https://priceline-com-provider.p.rapidapi.com
+
+Getting Started
+Prerequisites
+RapidAPI account with access to the Priceline API
+API Key from RapidAPI
+Quick Start
+Subscribe to the Priceline API on RapidAPI
+Get your API key from the RapidAPI dashboard
+Use the base URL: https://priceline-com-provider.p.rapidapi.com
+Include required headers in all requests
+API Overview
+The Priceline API is organized into three main categories:
+
+Hotels - Search and book hotel accommodations
+Flights - Search and book flights
+Car Rentals - Search and book rental cars
+Each category has two versions:
+
+V1 (Community) - Simplified endpoints with basic functionality
+V2 - Advanced endpoints with more features and detailed responses
+Authentication
+All API requests require authentication via RapidAPI headers:
+
+X-RapidAPI-Host: priceline-com-provider.p.rapidapi.com
+X-RapidAPI-Key: YOUR_API_KEY
+Example Request
+curl -X GET "https://priceline-com-provider.p.rapidapi.com/v1/hotels/locations?search_type=CITY&name=New%20York" \
+  -H "X-RapidAPI-Host: priceline-com-provider.p.rapidapi.com" \
+  -H "X-RapidAPI-Key: YOUR_API_KEY"
+Common Data Types & Enums
+ClassType (Flight Cabin Class)
+Value	Description
+ECO	Economy Class
+BUS	Business Class
+PEC	Premium Economy Class
+FST	First Class
+ItineraryType (Flight Trip Type)
+Value	Description
+ONE_WAY	One-way flight
+ROUND_TRIP	Round-trip flight
+SortOrder (Flight Results Sorting)
+Value	Description
+PRICE	Sort by price
+ARRIVETIME	Sort by arrival time
+DEPARTTIME	Sort by departure time
+TRAVELTIME	Sort by total travel time
+HotelsSortOrder (Hotel Results Sorting)
+Value	Description
+HDR	Sort by recommendation
+PRICE	Sort by price
+STAR	Sort by star rating
+PROXIMITY	Sort by distance
+DEALS	Sort by best deals
+SearchLocationType (Hotel Location Search Type)
+Value	Description
+ALL	Search all types
+CITY	Search cities only
+AIRPORT	Search airports only
+POI	Search points of interest
+HOTEL	Search hotels only
+Hotels API
+V1 Hotels Endpoints
+1. Search Hotels Locations
+Search for hotel locations by name.
+
+Endpoint: GET /v1/hotels/locations
+
+Parameter	Type	Required	Description	Example
+search_type	enum	Yes	Type of location to search	CITY
+name	string	Yes	Location name (3-50 chars)	Berlin
+Example Request:
+
+GET /v1/hotels/locations?search_type=CITY&name=Berlin
+Example Response:
+
+{
+  "results": [
+    {
+      "city_id": "800049480",
+      "city_name": "Berlin",
+      "country": "Germany",
+      "latitude": 52.52,
+      "longitude": 13.405
+    }
+  ]
+}
+2. Search Hotels Locations by Geo
+Search for hotel locations using geographic coordinates.
+
+Endpoint: GET /v1/hotels/locations-by-geo
+
+Parameter	Type	Required	Description	Example
+latitude	number	Yes	Latitude (-90 to 90)	50.073658
+longitude	number	Yes	Longitude (-180 to 180)	14.418540
+Example Request:
+
+GET /v1/hotels/locations-by-geo?latitude=50.073658&longitude=14.418540
+3. Search Hotels
+Get available hotels based on search criteria.
+
+Endpoint: GET /v1/hotels/search
+
+Parameter	Type	Required	Description	Example
+sort_order	enum	Yes	Sort order for results	PRICE
+location_id	string	Yes	Location ID from search	3000035821
+date_checkin	date	Yes	Check-in date (YYYY-MM-DD)	2026-09-12
+date_checkout	date	Yes	Check-out date (YYYY-MM-DD)	2026-09-13
+rooms_number	integer	No	Number of rooms (1-8, default: 1)	1
+star_rating_ids	string	No	Comma-separated star ratings	3.0,3.5,4.0,4.5,5.0
+amenities_ids	string	No	Comma-separated amenity IDs	FINTRNT,FBRKFST
+page_number	integer	No	Page number (0-500, default: 0)	0
+Example Request:
+
+GET /v1/hotels/search?sort_order=PRICE&location_id=3000035821&date_checkin=2026-09-12&date_checkout=2026-09-13
+Workflow:
+
+First, use /v1/hotels/locations to get the location_id
+Then, use /v1/hotels/search with the location ID and dates
+4. Hotel Details
+Get detailed information about a specific hotel including reviews and images.
+
+Endpoint: GET /v1/hotels/details
+
+Parameter	Type	Required	Description	Example
+hotel_id	integer	Yes	Hotel ID	6733503
+offset_of_reviews	integer	No	Review offset (0-1000, default: 0)	0
+Example Request:
+
+GET /v1/hotels/details?hotel_id=6733503
+5. Hotel Booking Details
+Get hotel descriptions, prices, and available booking options.
+
+Endpoint: GET /v1/hotels/booking-details
+
+Parameter	Type	Required	Description	Example
+hotel_id	integer	Yes	Hotel ID	6733503
+date_checkin	date	Yes	Check-in date	2026-09-12
+date_checkout	date	Yes	Check-out date	2026-09-13
+rooms_number	integer	No	Number of rooms (1-8, default: 1)	1
+Example Request:
+
+GET /v1/hotels/booking-details?hotel_id=6733503&date_checkin=2026-09-12&date_checkout=2026-09-13
+V2 Hotels Endpoints
+1. Hotels Auto Suggest
+Get a list of possible cities and hotels for a search string.
+
+Endpoint: GET /v2/hotels/autoSuggest
+
+Parameter	Type	Required	Description	Example
+string	string	Yes	Search string (1-50 chars)	New York
+max_results	integer	No	Maximum results to return	10
+get_airports	boolean	No	Include airports in results	true
+get_cities	boolean	No	Include cities in results	true
+get_regions	boolean	No	Include regions in results	true
+get_pois	boolean	No	Include points of interest	false
+get_hotels	boolean	No	Include hotels in results	true
+show_all_cities	boolean	No	Show cities without hotels	false
+sort	string	No	Sort method (rank, name)	rank
+order	string	No	Order (asc, desc)	asc
+spellcheck	boolean	No	Enable spell check (default: false)	true
+combine_regions	boolean	No	Combine regions in results	false
+Example Request:
+
+GET /v2/hotels/autoSuggest?string=New%20York&get_cities=true&get_hotels=true
+2. Hotels Details (V2)
+Get comprehensive information about a specific hotel.
+
+Endpoint: GET /v2/hotels/details
+
+Parameter	Type	Required	Description	Example
+hotel_id	string	Yes	PPN Hotel ID	700008849
+check_in	string	No	Check-in date	2026-09-12
+check_out	string	No	Check-out date	2026-09-13
+image_size	string	No	Image size (small, medium, large)	medium
+photos	boolean	No	Include photos (default: false)	true
+reviews	boolean	No	Include reviews (default: false)	true
+recent	boolean	No	Include recent sales	false
+nearby	boolean	No	Include nearby data	false
+promo	boolean	No	Include promo data	false
+plugins	boolean	No	Include plugin info	false
+id_lookup	boolean	No	Allow non-PPN IDs	false
+currency	string	No	Currency (ISO 4217)	USD
+important_info	boolean	No	Include important info	false
+sid	string	No	Session ID	iSiX639
+guest_score_breakdown	boolean	No	Include guest score breakdown	false
+videos	boolean	No	Include videos	false
+city_limit	integer	No	City limit for nearby	5
+airport_limit	integer	No	Airport limit for nearby	5
+poi_limit	integer	No	POI limit for nearby	5
+Example Request:
+
+GET /v2/hotels/details?hotel_id=700008849&photos=true&reviews=true&check_in=2026-09-12&check_out=2026-09-13
+3. Hotels Express Results
+Get discounted Express (Cached) and Closed User Group (Live) rates.
+
+Endpoint: GET /v2/hotels/expressResults
+
+Parameter	Type	Required	Description	Example
+output_version	integer	No	Output version (1, 2, 3, 4)	3
+check_in	string	Yes	Check-in date	2022-05-19
+check_out	string	Yes	Check-out date	2022-05-20
+city_id	string	No	PPN City ID	800049480
+airport_code	string	No	IATA airport code	JFK
+hotel_ids	string	No	Comma-separated hotel IDs	700008849,700008850
+latitude	string	No	Latitude coordinate	40.7128
+longitude	string	No	Longitude coordinate	-74.0060
+rooms	integer	No	Number of rooms	1
+adults	integer	No	Number of adults	2
+children	integer	No	Number of children	0
+currency	string	No	Currency (ISO 4217)	USD
+sort_by	string	No	Sort by (gs, sr, lp, hp, ds, mp)	gs
+language	string	No	Language code	en-US
+country_code	string	No	Country code (ISO Alpha-2)	US
+multiple_deals	boolean	No	Show multiple rates	false
+rate_identifier	boolean	No	Include rate identifier	false
+sid	string	No	Session ID	iSiX639
+limit_to_country	boolean	No	Limit to specified country	false
+limit	integer	No	Result limit	100
+rate_limit	integer	No	Rate limit per hotel	5
+radius	integer	No	Search radius in miles	10
+Sort Options:
+
+gs - Guest Score (default)
+sr - Star Rating
+lp - Lowest Price
+hp - Highest Price
+ds - Distance
+mp - Most Popular
+Example Request:
+
+GET /v2/hotels/expressResults?check_in=2026-09-12&check_out=2026-09-13&city_id=800049480&adults=2&rooms=1
+4. Hotels Express Contract
+Get hotel inventory and rates for Express (cache) or Closed User Group (live).
+
+Endpoint: GET /v2/hotels/expressContract
+
+Parameter	Type	Required	Description	Example
+output_version	integer	No	Output version (1, 2, 3, 4)	3
+ppn_bundle	string	No	PPN bundle ID for specific rate	abc123
+sid	string	No	Session ID	iSiX639
+rate_identifier	boolean	No	Include rate identifier	false
+language	string	No	Language code	en-US
+country_code	string	No	Country code	US
+Example Request:
+
+GET /v2/hotels/expressContract?ppn_bundle=abc123&sid=iSiX639
+5. Hotels Express Multi Contract
+Get hotel and multiple rates information per hotel.
+
+Endpoint: GET /v2/hotels/expressMultiContract
+
+Parameter	Type	Required	Description	Example
+output_version	integer	No	Output version (1, 2, 3, 4)	3
+ppn_bundle	string	No	PPN bundle ID	abc123
+hotel_id	string	No	Single PPN hotel ID	700008849
+check_in	string	No	Check-in date	2026-09-12
+check_out	string	No	Check-out date	2026-09-13
+rooms	integer	No	Number of rooms	1
+sid	string	No	Session ID	iSiX639
+rate_identifier	boolean	No	Include rate identifier	false
+language	string	No	Language code	en-US
+country_code	string	No	Country code	US
+adults	integer	No	Number of adults	2
+children	integer	No	Number of children	0
+include_prepaid_fee_rates	boolean	No	Include prepaid fee rates	false
+6. Hotels Photos
+Get a list of photos for hotels.
+
+Endpoint: GET /v2/hotels/photos
+
+Parameter	Type	Required	Description	Example
+hotel_ids	string	Yes	Comma-separated hotel IDs	700000000,700000001
+image_size	string	No	Image size (small, medium, large)	medium
+Image Sizes:
+
+small - 60px
+medium - 300-312px
+large - 500-800px
+Example Request:
+
+GET /v2/hotels/photos?hotel_ids=700008849&image_size=medium
+7. Hotels Reviews
+Get a list of reviews for a hotel.
+
+Endpoint: GET /v2/hotels/reviews
+
+Parameter	Type	Required	Description	Example
+hotel_id	string	Yes	PPN Hotel ID	700022612
+order_by	string	No	Sort order (creation_date, average_rating, verified_guest)	creation_date.desc
+only_verified_guests	boolean	No	Only verified guests (default: false)	false
+limit	integer	No	Result limit	100
+offset	integer	No	Result offset	0
+languages	string	No	Language filter (comma-separated)	en,fr
+Order By Options:
+
+creation_date.asc / creation_date.desc
+average_rating.asc / average_rating.desc
+verified_guest.asc / verified_guest.desc
+Example Request:
+
+GET /v2/hotels/reviews?hotel_id=700022612&limit=10&order_by=creation_date.desc
+8. Download Endpoints (V2 Hotels)
+These endpoints provide reference data downloads.
+
+Endpoint	Description
+GET /v2/hotels/downloadAirports	Download list of airports
+GET /v2/hotels/downloadAmenities	Download list of amenities
+GET /v2/hotels/downloadAreas	Download list of areas
+GET /v2/hotels/downloadChains	Download list of hotel chains
+GET /v2/hotels/downloadCities	Download list of cities
+GET /v2/hotels/downloadCitiesClusters	Download list of city clusters
+GET /v2/hotels/downloadCountries	Download list of countries
+GET /v2/hotels/downloadFilterAmenities	Download filtered amenity list
+GET /v2/hotels/downloadHotels	Download list of hotels
+GET /v2/hotels/downloadPropertyTypes	Download property types
+GET /v2/hotels/downloadStates	Download list of states
+Common Parameters:
+
+Parameter	Type	Required	Description
+limit	integer	No	Limit number of results
+resume_key	string	No	Resume from given ID
+Flights API
+V1 Flights Endpoints
+1. Search Flights Locations
+Search airports and locations by name.
+
+Endpoint: GET /v1/flights/locations
+
+Parameter	Type	Required	Description	Example
+name	string	Yes	Location name (3-50 chars)	Los
+Example Request:
+
+GET /v1/flights/locations?name=Los
+Workflow:
+
+Use this endpoint to get location codes
+Use the codes in the flight search endpoint
+2. Search Flights
+Search for flights with various filters.
+
+Endpoint: GET /v1/flights/search
+
+> Note: This endpoint only supports ONE_WAY itinerary type.
+
+Parameter	Type	Required	Description	Example
+itinerary_type	enum	Yes	Trip type	ONE_WAY
+class_type	enum	Yes	Cabin class	ECO
+sort_order	enum	Yes	Sort order	PRICE
+number_of_passengers	integer	No	Passengers (1-7, default: 1)	1
+location_departure	string	Yes	Departure location code	LON
+location_arrival	string	Yes	Arrival location code	NYC
+date_departure	date	Yes	Departure date	2026-09-12
+date_departure_return	date	No	Return date (for round trip)	2026-09-13
+duration_max	integer	No	Max duration in minutes (1-10000)	2051
+price_min	integer	No	Minimum price (1-1000000)	100
+price_max	integer	No	Maximum price (1-1000000)	20000
+number_of_stops	integer	No	Number of stops (0-3, 0=direct)	1
+Example Request:
+
+GET /v1/flights/search?itinerary_type=ONE_WAY&class_type=ECO&sort_order=PRICE&location_departure=LON&location_arrival=NYC&date_departure=2026-09-12
+3. Community Flights Search (Round Trip Support)
+Extended flights search with round-trip support.
+
+Endpoint: GET /community/v1/flights/search
+
+This endpoint supports both ONE_WAY and ROUND_TRIP itinerary types.
+
+Parameters: Same as /v1/flights/search above.
+
+For Round Trip:
+
+GET /community/v1/flights/search?itinerary_type=ROUND_TRIP&class_type=ECO&sort_order=PRICE&location_departure=LON&location_arrival=NYC&date_departure=2026-09-12&date_departure_return=2026-09-13
+V2 Flights Endpoints
+1. Flight Auto Complete
+Get airport and city IDs for flight search.
+
+Endpoint: GET /v2/flight/autoComplete
+
+Parameter	Type	Required	Description	Example
+string	string	Yes	Search string (1-50 chars)	winn
+cities	boolean	No	Include cities in results	true
+airports	boolean	No	Include airports in results	true
+hotels	boolean	No	Include hotels in results	false
+regions	boolean	No	Include regions in results	false
+pois	boolean	No	Include POIs in results	false
+spellcheck	boolean	No	Strict spell check (default: false)	false
+latitude	string	No	Latitude coordinate	40.7128
+longitude	string	No	Longitude coordinate	-74.0060
+Example Request:
+
+GET /v2/flight/autoComplete?string=winn&cities=true&airports=true
+2. Flight Departures (One Way Search)
+Search for one-way flights.
+
+Endpoint: GET /v2/flight/departures
+
+Parameter	Type	Required	Description	Example
+adults	integer	Yes	Number of adults (1-8)	1
+departure_date	string	Yes	Departure date	2022-06-21
+sid	string	Yes	Session ID (random string)	iSiX639
+origin_airport_code	string	No	Origin airport code	YWG
+destination_airport_code	string	No	Destination airport code	JFK
+origin_city_id	string	No	Origin city ID	800049480
+destination_city_id	string	No	Destination city ID	800049481
+children	integer	No	Number of children (0-8)	0
+cabin_class	string	No	Cabin class (economy, premium, business, first)	economy
+airline_filter	string	No	Airline code filter (2-3 chars)	AA
+number_of_itineraries	integer	No	Number of itineraries	10
+results_per_page	integer	No	Results per page	20
+page	integer	No	Page number	1
+convert_currency	string	No	Currency for conversion	USD
+currency	string	No	Result currency	USD
+Example Request:
+
+GET /v2/flight/departures?adults=1&departure_date=2026-09-12&sid=iSiX639&origin_airport_code=YWG&destination_airport_code=JFK
+3. Flight Round Trip Search
+Search for round-trip flights.
+
+Endpoint: GET /v2/flight/roundTrip
+
+Parameter	Type	Required	Description	Example
+adults	integer	Yes	Number of adults (1-8)	1
+departure_date	string	Yes	Departure dates (comma-separated)	2021-12-21,2021-12-25
+sid	string	Yes	Session ID	iSiX639
+origin_airport_code	string	No	Origin codes (comma-separated)	YWG,JFK
+destination_airport_code	string	No	Destination codes (comma-separated)	JFK,YWG
+origin_city_id	string	No	Origin city ID	800049480
+destination_city_id	string	No	Destination city ID	800049481
+children	integer	No	Number of children (0-8)	0
+cabin_class	string	No	Cabin class	economy
+airline_filter	string	No	Airline code filter	AA
+number_of_itineraries	integer	No	Number of itineraries	10
+results_per_page	integer	No	Results per page	20
+page	integer	No	Page number	1
+convert_currency	string	No	Currency for conversion	USD
+currency	string	No	Result currency	USD
+Note: For round-trip, provide comma-separated values for dates and airport codes.
+
+Example Request:
+
+GET /v2/flight/roundTrip?adults=1&departure_date=2026-09-12,2026-09-13&sid=iSiX639&origin_airport_code=YWG,JFK&destination_airport_code=JFK,YWG
+4. Flight Returns
+Get return flights for a given contract/return bundle.
+
+Endpoint: GET /v2/flight/returns
+
+Parameter	Type	Required	Description	Example
+sid	string	Yes	Session ID	j10k11l12m13n14
+ppn_bundle	string	Yes	PPN bundle from FlightDepartures	abc123
+convert_currency	string	No	Currency for conversion	USD
+Example Request:
+
+GET /v2/flight/returns?sid=iSiX639&ppn_bundle=abc123
+5. Flight Contract
+Get the contract for a PPN bundle.
+
+Endpoint: GET /v2/flight/contract
+
+Parameter	Type	Required	Description	Example
+sid	string	Yes	Session ID	j10k11l12m13n14
+ppn_bundle	string	No	PPN bundle	abc123
+convert_currency	string	No	Currency for conversion	USD
+Example Request:
+
+GET /v2/flight/contract?sid=iSiX639&ppn_bundle=abc123
+6. Flight Seat Map
+Get the seat map for flights in a contract bundle.
+
+Endpoint: GET /v2/flight/seatMap
+
+Parameter	Type	Required	Description	Example
+sid	string	Yes	Session ID	j10k11l12m13n14
+ppn_bundle	string	Yes	PPN bundle from FlightContract	abc123
+Example Request:
+
+GET /v2/flight/seatMap?sid=iSiX639&ppn_bundle=abc123
+7. Download Airports
+Download a list of airports with IATA codes.
+
+Endpoint: GET /v2/flight/downloadAirports
+
+Parameter	Type	Required	Description	Example
+resume_key	string	No	Resume from given ID	last_id
+limit	integer	No	Limit results	500
+Car Rentals API
+V1 Car Rentals Endpoints
+1. Search Car Rental Locations
+Search locations by name.
+
+Endpoint: GET /v1/cars-rentals/locations
+
+Parameter	Type	Required	Description	Example
+name	string	Yes	Location name (3-50 chars)	London
+Example Request:
+
+GET /v1/cars-rentals/locations?name=London
+2. Search Car Rentals
+Search car rentals by filter.
+
+Endpoint: GET /v1/cars-rentals/search
+
+Parameter	Type	Required	Description	Example
+location_pickup	string	Yes	Pickup location code or ID	JFK
+location_return	string	Yes	Return location code or ID	1365100023
+date_time_pickup	datetime	Yes	Pickup date and time	2026-09-12 07:00:00
+date_time_return	datetime	Yes	Return date and time	2026-09-13 07:00:00
+Example Request:
+
+GET /v1/cars-rentals/search?location_pickup=JFK&location_return=JFK&date_time_pickup=2026-09-12%2007:00:00&date_time_return=2026-09-13%2007:00:00
+Workflow:
+
+Use /v1/cars-rentals/locations to get location IDs
+Use /v1/cars-rentals/search with the location IDs
+V2 Car Rentals Endpoints
+1. Cars Auto Complete
+Get airport and city IDs for car search.
+
+Endpoint: GET /v2/cars/autoComplete
+
+Parameter	Type	Required	Description	Example
+string	string	Yes	Search keyword (1-50 chars)	winn
+max_results	integer	No	Maximum results	10
+get_airports	boolean	No	Include airports	true
+get_cities	boolean	No	Include cities	true
+get_airports_in_cities	boolean	No	Include airports in cities	false
+Example Request:
+
+GET /v2/cars/autoComplete?string=winn&get_airports=true&get_cities=true
+2. Cars Results Request
+Get car availability based on search criteria.
+
+Endpoint: GET /v2/cars/resultsRequest
+
+Parameter	Type	Required	Description	Example
+pickup_airport_code	string	No	Pickup airport code	JFK
+pickup_city_id	string	No	Pickup city ID	800049480
+pickup_city_string	string	No	Pickup city name	New York
+pickup_lat_long	string	No	Pickup lat/long	40.7128,-74.0060
+pickup_counters	string	No	Pickup counters	{"AA":"001"}
+dropoff_airport_code	string	No	Dropoff airport code	LAX
+dropoff_city_id	string	No	Dropoff city ID	800049481
+dropoff_city_string	string	No	Dropoff city name	Los Angeles
+dropoff_lat_long	string	No	Dropoff lat/long	34.0522,-118.2437
+dropoff_counters	string	No	Dropoff counters	{"AA":"002"}
+pickup_date	string	Yes	Pickup date	04/01/2022
+pickup_time	string	Yes	Pickup time (HH:mm)	10:00
+dropoff_date	string	Yes	Dropoff date	04/02/2022
+dropoff_time	string	Yes	Dropoff time (HH:mm)	10:00
+currency	string	No	Currency (ISO 4217)	USD
+strict_city	string	No	Filter by city ID	true
+sort	string	No	Sort method	PRICE_DESC
+result_limit	integer	No	Results limit	20
+result_offset	integer	No	Results offset	0
+car_change_bundle	string	No	Change bundle data	bundle_data
+Sort Options:
+
+PRICE_HIGH - Sort by highest price
+PRICE_DESC - Sort by lowest price
+PARTNER_HIGH - Sort by highest partner
+PARTNER_DESC - Sort by lowest partner
+Example Request:
+
+GET /v2/cars/resultsRequest?pickup_airport_code=JFK&dropoff_airport_code=JFK&pickup_date=2026-09-12&pickup_time=10:00&dropoff_date=2026-09-13&dropoff_time=10:00
+3. Cars Results V3
+Get car availability with simplified parameters.
+
+Endpoint: GET /v2/cars/resultsVer
+
+Parameter	Type	Required	Description	Example
+pickup_code	string	No	Pickup code (airport or city)	JFK
+dropoff_code	string	No	Dropoff code (airport or city)	JFK
+pickup_counters	string	No	Pickup counters	{"AA":"001"}
+dropoff_counters	string	No	Dropoff counters	{"AA":"002"}
+pickup_lat_long	string	No	Pickup lat/long	40.7128,-74.0060
+dropoff_lat_long	string	No	Dropoff lat/long	34.0522,-118.2437
+pickup_date	string	Yes	Pickup date	04/01/2022
+pickup_time	string	Yes	Pickup time	10:00
+dropoff_date	string	Yes	Dropoff date	04/02/2022
+dropoff_time	string	Yes	Dropoff time	10:00
+currency	string	No	Currency (ISO 4217)	USD
+prepaid_rates	boolean	No	Show prepaid rates	true
+Example Request:
+
+GET /v2/cars/resultsVer?pickup_code=JFK&dropoff_code=JFK&pickup_date=2026-09-12&pickup_time=10:00&dropoff_date=2026-09-13&dropoff_time=10:00
+4. Download Endpoints (V2 Cars)
+Endpoint	Description
+GET /v2/cars/downloadAirports	Download list of airports
+GET /v2/cars/downloadCities	Download list of cities
+GET /v2/cars/downloadCompanies	Download list of car companies
+GET /v2/cars/downloadLocations	Download list of locations
+Common Parameters:
+
+Parameter	Type	Required	Description
+limit	integer	No	Limit number of results
+resume_key	string	No	Resume from given ID
+Code Examples
+JavaScript / Node.js
+const axios = require('axios');
+
+const BASE_URL = 'https://priceline-com-provider.p.rapidapi.com';
+const API_KEY = 'YOUR_API_KEY';
+
+const headers = {
+  'X-RapidAPI-Host': 'priceline-com-provider.p.rapidapi.com',
+  'X-RapidAPI-Key': API_KEY
+};
+
+// Search Hotels Locations
+async function searchHotelLocations(searchType, name) {
+  try {
+    const response = await axios.get(`${BASE_URL}/v1/hotels/locations`, {
+      headers,
+      params: {
+        search_type: searchType,
+        name: name
+      }
+    });
+    return response.data;
+  } catch (error) {
+    console.error('Error:', error.response?.data || error.message);
+    throw error;
+  }
+}
+
+// Search Hotels
+async function searchHotels(locationId, checkIn, checkOut, sortOrder = 'PRICE') {
+  try {
+    const response = await axios.get(`${BASE_URL}/v1/hotels/search`, {
+      headers,
+      params: {
+        sort_order: sortOrder,
+        location_id: locationId,
+        date_checkin: checkIn,
+        date_checkout: checkOut
+      }
+    });
+    return response.data;
+  } catch (error) {
+    console.error('Error:', error.response?.data || error.message);
+    throw error;
+  }
+}
+
+// Search Flights
+async function searchFlights(itineraryType, classType, sortOrder, departure, arrival, date) {
+  try {
+    const response = await axios.get(`${BASE_URL}/v1/flights/search`, {
+      headers,
+      params: {
+        itinerary_type: itineraryType,
+        class_type: classType,
+        sort_order: sortOrder,
+        location_departure: departure,
+        location_arrival: arrival,
+        date_departure: date
+      }
+    });
+    return response.data;
+  } catch (error) {
+    console.error('Error:', error.response?.data || error.message);
+    throw error;
+  }
+}
+
+// Search Car Rentals
+async function searchCarRentals(pickupLocation, returnLocation, pickupDateTime, returnDateTime) {
+  try {
+    const response = await axios.get(`${BASE_URL}/v1/cars-rentals/search`, {
+      headers,
+      params: {
+        location_pickup: pickupLocation,
+        location_return: returnLocation,
+        date_time_pickup: pickupDateTime,
+        date_time_return: returnDateTime
+      }
+    });
+    return response.data;
+  } catch (error) {
+    console.error('Error:', error.response?.data || error.message);
+    throw error;
+  }
+}
+
+// Example Usage
+async function main() {
+  // Search for hotels in Berlin
+  const locations = await searchHotelLocations('CITY', 'Berlin');
+  console.log('Hotel Locations:', locations);
+
+  // Search for flights
+  const flights = await searchFlights('ONE_WAY', 'ECO', 'PRICE', 'LON', 'NYC', '2026-09-12');
+  console.log('Flights:', flights);
+}
+
+main();
+Python
+import requests
+
+BASE_URL = 'https://priceline-com-provider.p.rapidapi.com'
+API_KEY = 'YOUR_API_KEY'
+
+HEADERS = {
+    'X-RapidAPI-Host': 'priceline-com-provider.p.rapidapi.com',
+    'X-RapidAPI-Key': API_KEY
+}
+
+def search_hotel_locations(search_type, name):
+    """Search for hotel locations by name."""
+    response = requests.get(
+        f'{BASE_URL}/v1/hotels/locations',
+        headers=HEADERS,
+        params={
+            'search_type': search_type,
+            'name': name
+        }
+    )
+    return response.json()
+
+def search_hotels(location_id, check_in, check_out, sort_order='PRICE'):
+    """Search for available hotels."""
+    response = requests.get(
+        f'{BASE_URL}/v1/hotels/search',
+        headers=HEADERS,
+        params={
+            'sort_order': sort_order,
+            'location_id': location_id,
+            'date_checkin': check_in,
+            'date_checkout': check_out
+        }
+    )
+    return response.json()
+
+def get_hotel_details(hotel_id):
+    """Get detailed information about a hotel."""
+    response = requests.get(
+        f'{BASE_URL}/v1/hotels/details',
+        headers=HEADERS,
+        params={
+            'hotel_id': hotel_id
+        }
+    )
+    return response.json()
+
+def search_flights(itinerary_type, class_type, sort_order, departure, arrival, date):
+    """Search for flights."""
+    response = requests.get(
+        f'{BASE_URL}/v1/flights/search',
+        headers=HEADERS,
+        params={
+            'itinerary_type': itinerary_type,
+            'class_type': class_type,
+            'sort_order': sort_order,
+            'location_departure': departure,
+            'location_arrival': arrival,
+            'date_departure': date
+        }
+    )
+    return response.json()
+
+def search_car_rentals(pickup_location, return_location, pickup_datetime, return_datetime):
+    """Search for car rentals."""
+    response = requests.get(
+        f'{BASE_URL}/v1/cars-rentals/search',
+        headers=HEADERS,
+        params={
+            'location_pickup': pickup_location,
+            'location_return': return_location,
+            'date_time_pickup': pickup_datetime,
+            'date_time_return': return_datetime
+        }
+    )
+    return response.json()
+
+# Example Usage
+if __name__ == '__main__':
+    # Search for hotels in Berlin
+    locations = search_hotel_locations('CITY', 'Berlin')
+    print('Hotel Locations:', locations)
+
+    # Search for flights
+    flights = search_flights('ONE_WAY', 'ECO', 'PRICE', 'LON', 'NYC', '2026-09-12')
+    print('Flights:', flights)
+cURL
+# Search Hotels Locations
+curl -X GET "https://priceline-com-provider.p.rapidapi.com/v1/hotels/locations?search_type=CITY&name=Berlin" \
+  -H "X-RapidAPI-Host: priceline-com-provider.p.rapidapi.com" \
+  -H "X-RapidAPI-Key: YOUR_API_KEY"
+
+# Search Hotels
+curl -X GET "https://priceline-com-provider.p.rapidapi.com/v1/hotels/search?sort_order=PRICE&location_id=3000035821&date_checkin=2026-09-12&date_checkout=2026-09-13" \
+  -H "X-RapidAPI-Host: priceline-com-provider.p.rapidapi.com" \
+  -H "X-RapidAPI-Key: YOUR_API_KEY"
+
+# Search Flights
+curl -X GET "https://priceline-com-provider.p.rapidapi.com/v1/flights/search?itinerary_type=ONE_WAY&class_type=ECO&sort_order=PRICE&location_departure=LON&location_arrival=NYC&date_departure=2026-09-12" \
+  -H "X-RapidAPI-Host: priceline-com-provider.p.rapidapi.com" \
+  -H "X-RapidAPI-Key: YOUR_API_KEY"
+
+# Search Car Rentals
+curl -X GET "https://priceline-com-provider.p.rapidapi.com/v1/cars-rentals/search?location_pickup=JFK&location_return=JFK&date_time_pickup=2026-09-12%2007:00:00&date_time_return=2026-09-13%2007:00:00" \
+  -H "X-RapidAPI-Host: priceline-com-provider.p.rapidapi.com" \
+  -H "X-RapidAPI-Key: YOUR_API_KEY"
+Error Handling
+HTTP Status Codes
+Status Code	Description
+200	Successful Response
+400	Bad Request - Invalid parameters
+401	Unauthorized - Invalid API key
+403	Forbidden - Access denied
+404	Not Found - Resource not found
+422	Validation Error - Invalid input data
+429	Too Many Requests - Rate limit exceeded
+500	Internal Server Error
+Error Response Format (422 Validation Error)
+{
+  "detail": [
+    {
+      "loc": ["query", "parameter_name"],
+      "msg": "Error message",
+      "type": "error_type"
+    }
+  ]
+}
+Handling Errors
+try {
+  const response = await axios.get(url, { headers, params });
+  return response.data;
+} catch (error) {
+  if (error.response) {
+    // Server responded with error status
+    console.error('Status:', error.response.status);
+    console.error('Data:', error.response.data);
+
+    if (error.response.status === 422) {
+      // Validation error
+      const errors = error.response.data.detail;
+      errors.forEach(err =&gt; {
+        console.error(`Field: ${err.loc.join('.')}, Message: ${err.msg}`);
+      });
+    }
+  } else if (error.request) {
+    // Request made but no response
+    console.error('No response received');
+  } else {
+    // Error setting up request
+    console.error('Error:', error.message);
+  }
+}
+Best Practices
+1. Session Management
+Generate unique session IDs (sid) for each user session
+Use the same session ID throughout the booking flow
+Example: sid: "user123_session_456"
+2. Rate Limiting
+Implement exponential backoff for retries
+Cache results when possible
+Use pagination for large result sets
+3. Date Formats
+Use ISO 8601 format: YYYY-MM-DD for dates
+Use YYYY-MM-DD HH:mm:ss for date-times
+Alternative format: MM/DD/YYYY (for some endpoints)
+4. Currency Codes
+Use ISO 4217 currency codes: USD, EUR, GBP, etc.
+5. Search Workflow
+Hotels:
+
+Search locations (/v1/hotels/locations or /v2/hotels/autoSuggest)
+Search hotels (/v1/hotels/search or /v2/hotels/expressResults)
+Get details (/v1/hotels/details or /v2/hotels/details)
+Get booking details (/v1/hotels/booking-details or /v2/hotels/expressContract)
+Flights:
+
+Search locations (/v1/flights/locations or /v2/flight/autoComplete)
+Search flights (/v1/flights/search, /v2/flight/departures, or /v2/flight/roundTrip)
+Get contract (/v2/flight/contract)
+Get seat map (/v2/flight/seatMap)
+Car Rentals:
+
+Search locations (/v1/cars-rentals/locations or /v2/cars/autoComplete)
+Search cars (/v1/cars-rentals/search or /v2/cars/resultsRequest)
+6. Pagination
+Use page_number / page and results_per_page / limit parameters
+Start with page 0 (V1) or page 1 (V2)
+Check for has_more or similar fields in responses
+7. Error Recovery
+Always handle network errors gracefully
+Log error details for debugging
+Provide user-friendly error messages
+Support
+Email: tipsters@rapi.one Telegram: https://t.me/api_tipsters Other Travel APIs: https://rapi.one/travel/
+
+API Reference Summary
+V1 Endpoints (Community)
+Category	Endpoint	Description
+Hotels	GET /v1/hotels/locations	Search locations by name
+Hotels	GET /v1/hotels/locations-by-geo	Search by coordinates
+Hotels	GET /v1/hotels/search	Search hotels
+Hotels	GET /v1/hotels/details	Get hotel details
+Hotels	GET /v1/hotels/booking-details	Get booking details
+Flights	GET /v1/flights/locations	Search flight locations
+Flights	GET /v1/flights/search	Search flights (one-way)
+Flights	GET /community/v1/flights/search	Search flights (round-trip)
+Cars	GET /v1/cars-rentals/locations	Search car locations
+Cars	GET /v1/cars-rentals/search	Search car rentals
+V2 Endpoints (Advanced)
+Category	Endpoint	Description
+Hotels	GET /v2/hotels/autoSuggest	Auto-suggest locations
+Hotels	GET /v2/hotels/details	Detailed hotel info
+Hotels	GET /v2/hotels/expressResults	Express search results
+Hotels	GET /v2/hotels/expressContract	Express contract
+Hotels	GET /v2/hotels/expressMultiContract	Multi-contract
+Hotels	GET /v2/hotels/photos	Hotel photos
+Hotels	GET /v2/hotels/reviews	Hotel reviews
+Hotels	GET /v2/hotels/download*	Download reference data
+Flights	GET /v2/flight/autoComplete	Auto-complete locations
+Flights	GET /v2/flight/departures	One-way search
+Flights	GET /v2/flight/roundTrip	Round-trip search
+Flights	GET /v2/flight/returns	Return flights
+Flights	GET /v2/flight/contract	Flight contract
+Flights	GET /v2/flight/seatMap	Seat map
+Flights	GET /v2/flight/downloadAirports	Download airports
+Cars	GET /v2/cars/autoComplete	Auto-complete locations
+Cars	GET /v2/cars/resultsRequest	Search cars
+Cars	GET /v2/cars/resultsVer	Search cars V3
+Cars	GET /v2/cars/download*	Download reference data
