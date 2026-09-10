@@ -202,3 +202,70 @@ Avviare `adk web` specificando `--allow_origins '*'` come indicato nel comando d
 
 ### Il modello risponde molto lentamente (Thinking prolungato)
 Nel file `travel_agent/model.py` è già implementato il client `NoThinkingClient`, che passa automaticamente `reasoning_effort="none"` a LiteLLM per disattivare catene di pensiero ridondanti e rispondere istantaneamente.
+
+---
+
+## 8. Scenari di Test e Prompt Consigliati
+
+Per validare l'agente via terminale (`python demo.py`) o tramite interfaccia Web (`adk web`), è possibile utilizzare i seguenti scenari di test:
+
+### Test 1: Flusso Completo (All-in-One)
+*Testa la capacità del Coordinator di gestire slot-filling, ricerca voli e generazione itinerario in un singolo turno.*
+
+> **Prompt:**  
+> ```text
+> Voglio andare a Barcellona per 4 giorni a metà ottobre in 2 persone, partendo da Verona. Abbiamo un budget di circa 500€ a persona e ci piacciono arte, architettura e buon cibo. Trovaci i voli e preparaci un itinerario giorno per giorno.
+> ```
+- **Cosa verificare:** Chiamata a `update_trip_details`, ricerca voli aggregata con `search_flights`, invocazione sincrona di `itinerary_planner` e sintesi finale al cliente.
+
+---
+
+### Test 2: Meta Aperta (Invocazione Destination Advisor)
+*Testa lo scenario in cui l'utente non ha una meta definita e delega la scelta al consulente.*
+
+> **Prompt:**  
+> ```text
+> Vorrei fare un weekend lungo (3 giorni) a novembre con partenza da Bologna o Milano. Cerco una meta europea con clima mite/soleggiato, budget 350€ a testa. Dove ci consigli di andare?
+> ```
+- **Cosa verificare:** Il Coordinator invoca immediatamente `destination_advisor`, che interroga il meteo storico/previsionale e consiglia 2-3 alternative compatibili col budget.
+
+---
+
+### Test 3: Memoria di Sessione e Slot-Filling Incrementale
+*Testa la persistenza dello stato (`TripState`) attraverso più turni di conversazione.*
+
+- **Turno 1 (Periodo e durata):**
+  > ```text
+  > Ciao, vorrei organizzare un viaggio di 5 giorni a inizio dicembre.
+  > ```
+  *(Il Coordinator accoglie la richiesta e chiede dettagli mancanti come partenza o budget).*
+
+- **Turno 2 (Partenza, destinazione e passeggeri):**
+  > ```text
+  > Partiamo da Venezia, destinazione Vienna. Saremo in 2.
+  > ```
+  *(Aggiorna lo stato preservando durata e periodo indicati al Turno 1).*
+
+- **Turno 3 (Interessi e richiesta itinerario):**
+  > ```text
+  > Ci interessano soprattutto i mercatini di Natale e la musica classica. Creaci l'itinerario.
+  > ```
+  *(Invoca `itinerary_planner` utilizzando tutti i dati accumulati nei turni precedenti).*
+
+- **Turno 4 (Riepilogo finale):**
+  > ```text
+  > Fammi un riepilogo completo di tutto quello che abbiamo pianificato finora.
+  > ```
+  *(Invoca `view_trip_summary` e presenta lo stato complessivo della sessione).*
+
+---
+
+### Test 4: Ricerca Voli con Flessibilità Aeroporti
+*Testa il raggruppamento intelligente degli aeroporti vicini per evitare chiamate API multiple a vuoto.*
+
+> **Prompt:**  
+> ```text
+> Cercami i voli per Londra per il weekend del 23-26 ottobre partendo da Verona o aeroporti vicini.
+> ```
+- **Cosa verificare:** Esecuzione di **una sola chiamata API** aggregando gli aeroporti (es. `VRN,BGY,VCE`) e confronto dei prezzi a persona.
+
