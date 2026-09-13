@@ -12,8 +12,10 @@ venv/
 ENV/
 env/
 
-# Environment variables and secrets
-.env
+# Environment variables and secrets (encrypted .env is committed, private keys are NOT)
+.env.keys
+.env.me
+.env.vault
 .env.local
 *.key
 
