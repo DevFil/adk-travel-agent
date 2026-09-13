@@ -41,6 +41,11 @@ env/
 # Testing and scratch directories
 adk-testing-weather/
 
+# Documentazione interna e diagrammi
+docs/ARCHITETTURA_E_ROADMAP.md
+docs/flowchart.md
+docs/image.png
+
 # IDE and OS files
 .vscode/
 .idea/

@@ -4,8 +4,6 @@ Assistente per agenzia di viaggi intelligente realizzato con **Google Agent Deve
 
 L'agente principale (**Travel Coordinator**) accoglie l'utente, estrae in modo dinamico i vincoli del viaggio (partenza, destinazione, date, durata, budget, partecipanti, interessi), aggiorna in tempo reale lo **stato di sessione** (`TripState`) e orchestra le componenti specialistiche per suggerire mete e costruire itinerari su misura.
 
-Per la documentazione architetturale completa e la roadmap del tirocinio, consultare [`docs/ARCHITETTURA_E_ROADMAP.md`](docs/ARCHITETTURA_E_ROADMAP.md).
-
 ---
 
 ## Requisiti
@@ -176,11 +174,12 @@ travel-agency-agent/
 ├── README.md                     # Questa guida
 ├── requirements.txt              # Dipendenze Python (ADK, LiteLLM, Pydantic, HTTPX)
 ├── .env.example                  # Template configurazione ambiente
-├── .env                          # Configurazioni locali e chiavi (ignorato da git)
+├── .env                          # Configurazioni e chiavi API cifrate con dotenvx
 ├── demo.py                       # Runner interattivo da terminale con log di stato
 ├── docs/
-│   ├── ARCHITETTURA_E_ROADMAP.md # Documentazione tecnica dettagliata e piano tesi
-│   └── flowchart.md              # Diagramma di flusso Mermaid
+│   ├── apiinfo.txt               # Documentazione API esterne
+│   ├── google_flights_openapi_spec.yaml # Specifica OpenAPI Google Flights
+│   └── prompt.txt                # Esempi e scenari di test
 └── travel_agent/                 # Package principale dell'agente ADK
     ├── __init__.py               # Espone root_agent per ADK Web e runner
     ├── model.py                  # Connettore LiteLLM con client no-thinking
