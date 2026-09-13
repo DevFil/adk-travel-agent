@@ -110,13 +110,18 @@ pip install -r requirements.txt
 
 ## 3. Configurare le Variabili d'Ambiente
 
-Creare il file locale `.env` copiandolo dal template:
+Il progetto supporta due modalità di configurazione: l'utilizzo del file `.env` preconfigurato e cifrato (tramite [`dotenvx`](https://dotenvx.com)), oppure la configurazione manuale da template.
 
+### Modalità A: Uso del file `.env` cifrato incluso
+
+Il repository include già il file `.env` con le chiavi API e gli endpoint configurati, protetti da crittografia asimmetrica (`dotenvx`).
+
+#### Decifrare il file `.env` in locale 
+Esegui questo comando una tantum dalla cartella del progetto:
 ```bash
-cp .env.example .env
+DOTENV_PRIVATE_KEY="<CHIAVE_PRIVATA_RICEVUTA>" npx -y @dotenvx/dotenvx decrypt
 ```
-
-Modificare il file `.env` selezionando la modalità desiderata (es. Ollama locale su porta `11435` o endpoint remoto).
+Il file `.env` verrà ripristinato in chiaro sul tuo computer locale. Da questo momento in poi potrai lanciare l'applicazione direttamente con `python demo.py`.
 
 ---
 
