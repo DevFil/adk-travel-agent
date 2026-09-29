@@ -45,9 +45,13 @@ adk-testing-weather/
 docs/ARCHITETTURA_E_ROADMAP.md
 docs/flowchart.md
 docs/image.png
+docs/BENCHMARKING_THESIS_GUIDE.md
 
 # IDE and OS files
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
+
+OPTIMIZATION_LOG.md
+TOKEN_CONTEXT_OPTIMIZATION.md

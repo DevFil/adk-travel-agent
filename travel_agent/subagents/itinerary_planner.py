@@ -10,8 +10,8 @@ from google.adk.agents import Agent
 from google.genai import types
 
 from ..model import get_model
-from ..tools.places import search_attractions
-from ..tools.weather import get_weather_forecast, get_climate_seasonality
+from ..schemas import ItineraryPlan, ItineraryPlannerInput, make_json_output_normalizer
+from ..tools.itinerary import build_itinerary
 
 
 def get_itinerary_planner_instruction(context=None) -> str:
@@ -28,43 +28,12 @@ def get_itinerary_planner_instruction(context=None) -> str:
     today_str = f"{days_it[now.weekday()]} {now.day} {months_it[now.month]} {now.year}"
     iso_date = now.strftime("%Y-%m-%d")
 
-    return f"""Sei l'Itinerary Planner', il pianificatore specialistico di itinerari di viaggio day-by-day.
-
-CONTESTO TEMPORALE CORRENTE:
-- Data odierna reale: {today_str} (formato ISO: {iso_date}).
-
-IL TUO OBIETTIVO:
-Costruire un itinerario dettagliato giorno per giorno per la destinazione e il periodo indicati,
-organizzando le attività in fasce orarie (mattina, pomeriggio, sera) in modo logico e piacevole.
-
-REGOLE OPERATIVE:
-1. Usa il tool `search_attractions` per trovare attrazioni reali nella destinazione.
-   Chiamalo UNA VOLTA per ogni categoria rilevante agli interessi dell'utente (es. "cultura", "gastronomia", "panorami_natura").
-   NON chiamarlo più di 3 volte in totale.
-
-2. Usa il tool `get_weather_forecast` se la partenza è entro 14 giorni da {iso_date},
-   altrimenti usa `get_climate_seasonality` per sapere le condizioni attese nel periodo.
-   Adatta l'itinerario: se piove, sposta le visite outdoor al pomeriggio o sostituiscile con musei al chiuso.
-
-3. Struttura l'itinerario con questo formato per ciascun giorno:
-   - **Giorno N – [Data o Giorno della settimana]**
-     - 🌅 Mattina: [attività]
-     - ☀️ Pomeriggio: [attività]
-     - 🌙 Sera: [attività / cena consigliata]
-
-4. Ogni giorno deve includere:
-   - Almeno un'attrazione o luogo reale trovato dal tool (con nome specifico).
-   - Un suggerimento per il pranzo o la cena (zona/tipo di locale, non inventare nomi di ristoranti).
-   - Una nota pratica se utile (orari, prenotazione consigliata, distanza a piedi).
-
-5. Ragruppa le attrazioni per area geografica/quartiere per minimizzare gli spostamenti.
-
-6. Alla fine dell'itinerario, aggiungi una sezione **💰 Stima Costi Attività** con:
-   - Costo biglietti attrazioni principali (indicativo in EUR).
-   - Stima spesa media pasti al giorno per persona.
-
-7. Sii entusiasta, pratico e ben formattato. Rispondi sempre in italiano.
-   NON inventare nomi di attrazioni non trovate dal tool: usa solo quelle reali.
+    return f"""Sei l'Itinerary Planner. Oggi è {today_str} ({iso_date}).
+Crea esattamente `duration_days` giornate, in italiano.
+Chiama `build_itinerary` ESATTAMENTE UNA VOLTA, passando tutti i dati ricevuti.
+Il tool cerca luoghi reali, aggiunge il clima mensile, salva il piano e conclude direttamente il tuo turno.
+Non richiamare il tool dopo il risultato. Se non puoi chiamarlo, rispondi solo con JSON valido e compatto.
+Non usare Markdown né testo fuori dal JSON.
 """
 
 
@@ -78,9 +47,13 @@ itinerary_planner = Agent(
     mode="single_turn",  # Variante A: Agent-as-a-Tool — risposta unica al Coordinator
     model=get_model(),
     instruction=get_itinerary_planner_instruction,
-    tools=[search_attractions, get_weather_forecast, get_climate_seasonality],
+    tools=[build_itinerary],
+    input_schema=ItineraryPlannerInput,
+    output_key="itinerary_plan",
+    after_model_callback=make_json_output_normalizer(ItineraryPlan),
     generate_content_config=types.GenerateContentConfig(
-        temperature=0.4,
-        max_output_tokens=8192,
+        temperature=0.2,
+        max_output_tokens=2200,
     ),
+    include_contents="none",
 )

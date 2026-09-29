@@ -40,44 +40,49 @@ MONTH_MAP: Dict[str, int] = {
 }
 
 
+_GEO_CACHE: Dict[str, Optional[Dict[str, Any]]] = {}
+_CLIMATE_CACHE: Dict[str, Dict[str, Any]] = {}
+_FORECAST_CACHE: Dict[str, Dict[str, Any]] = {}
+
+
 def _geocode_city(city: str) -> Optional[Dict[str, Any]]:
-    """Risolve nome città in coordinate geografiche."""
-    city = city.strip()
-    if not city:
+    """Risolve nome città in coordinate geografiche (con cache in memoria)."""
+    city_clean = city.strip()
+    if not city_clean:
         return None
+
+    key = city_clean.lower()
+    if key in _GEO_CACHE:
+        return _GEO_CACHE[key]
+
     try:
         resp = httpx.get(
             GEOCODING_URL,
-            params={"name": city, "count": 1, "language": "it", "format": "json"},
+            params={"name": city_clean, "count": 1, "language": "it", "format": "json"},
             timeout=7.0,
         )
         resp.raise_for_status()
         results = resp.json().get("results", [])
         if not results:
+            _GEO_CACHE[key] = None
             return None
         first = results[0]
-        return {
+        res = {
             "name": first.get("name"),
             "latitude": float(first["latitude"]),
             "longitude": float(first["longitude"]),
             "country": first.get("country", ""),
             "country_code": first.get("country_code", ""),
         }
+        _GEO_CACHE[key] = res
+        return res
     except Exception:
         return None
 
 
+
 def get_weather_forecast(city: str, days: int = 5) -> Dict[str, Any]:
-    """Recupera le previsioni meteo giornaliere a breve termine per una destinazione.
-
-    Usa questo tool durante la pianificazione dell'itinerario per conoscere le condizioni
-    meteo previste (temperature min/max, probabilità di pioggia, sereno/nuvoloso) e adattare
-    le attività (es. proporre musei al chiuso nei giorni piovosi).
-
-    Args:
-        city: Nome della città di destinazione (es. 'Parigi', 'Barcellona', 'Roma').
-        days: Numero di giorni di previsione desiderati (da 1 a 7, default 5).
-    """
+    """Recupera da 1 a 7 giorni di previsioni meteo per una città."""
     days = max(1, min(days, 7))
     geo = _geocode_city(city)
     if not geo:
@@ -133,28 +138,15 @@ def get_weather_forecast(city: str, days: int = 5) -> Dict[str, Any]:
             "ok": True,
             "city": geo["name"],
             "country": geo["country"],
-            "days_forecasted": len(forecast_list),
             "forecast": forecast_list,
             "has_rainy_days": has_rainy_days,
-            "summary": (
-                f"Previsioni a {days} giorni per {geo['name']}: "
-                f"{'Attenzione: previste piogge in alcune giornate (privilegiare attività al chiuso).' if has_rainy_days else 'Tempo complessivamente favorevole per attività all aperto.'}"
-            ),
         }
     except Exception as e:
         return {"ok": False, "error": f"Errore nel recupero previsioni: {str(e)}"}
 
 
 def get_climate_seasonality(city: str, month: str | int) -> Dict[str, Any]:
-    """Analizza il clima storico e la stagionalità media di una destinazione per un dato mese.
-
-    Usa questo tool per valutare se una città è consigliata in un certo periodo dell'anno,
-    conoscendo temperature medie tipiche e frequenza di precipitazioni.
-
-    Args:
-        city: Nome della città (es. 'Lisbona', 'Parigi', 'Barcellona').
-        month: Mese del viaggio, come nome italiano (es. 'maggio', 'novembre') o numero (1-12).
-    """
+    """Restituisce temperature e pioggia medie storiche per città e mese."""
     month_num: Optional[int] = None
     if isinstance(month, int):
         month_num = month
@@ -166,7 +158,11 @@ def get_climate_seasonality(city: str, month: str | int) -> Dict[str, Any]:
             month_num = MONTH_MAP.get(cleaned)
 
     if not month_num or not (1 <= month_num <= 12):
-        return {"ok": False, "error": f"Mese '{month}' non riconosciuto (usa es. 'maggio' o numero 1-12)"}
+        return {"ok": False, "error": f"Mese '{month}' non recognized (usa es. 'maggio' o numero 1-12)"}
+
+    cache_key = f"{city.strip().lower()}:{month_num}"
+    if cache_key in _CLIMATE_CACHE:
+        return _CLIMATE_CACHE[cache_key]
 
     geo = _geocode_city(city)
     if not geo:
@@ -222,7 +218,7 @@ def get_climate_seasonality(city: str, month: str | int) -> Dict[str, Any]:
             "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"
         ]
 
-        return {
+        result = {
             "ok": True,
             "city": geo["name"],
             "country": geo["country"],
@@ -232,10 +228,8 @@ def get_climate_seasonality(city: str, month: str | int) -> Dict[str, Any]:
             "average_rainy_days": rainy_days,
             "total_precipitation_mm": total_rain_mm,
             "climate_category": climate_tag,
-            "verdict": (
-                f"A {geo['name']} a {month_names_it[month_num - 1]} il clima è tipicamente {climate_tag.lower()}: "
-                f"temperature medie tra {avg_min}°C e {avg_max}°C, con circa {rainy_days} giorni di pioggia nel mese."
-            ),
         }
+        _CLIMATE_CACHE[cache_key] = result
+        return result
     except Exception as e:
         return {"ok": False, "error": f"Errore nel recupero dati climatici: {str(e)}"}

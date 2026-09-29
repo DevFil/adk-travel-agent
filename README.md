@@ -137,6 +137,17 @@ Durante la conversazione, lo script mostrerà:
 2. Le risposte conversazionali in italiano.
 3. Lo **stato JSON sincronizzato** della sessione dopo ogni turno.
 
+Per mantenere separati i crediti delle ricerche esterne, configurare due chiavi
+SearchApi.io distinte nel file `.env`:
+
+```dotenv
+SEARCHAPI_KEY=chiave_account_voli
+SEARCHAPI_HOTELS_KEY=chiave_account_hotel
+```
+
+La seconda chiave alimenta il tool `search_hotels`. I risultati sono quotazioni
+dinamiche per camera e soggiorno, non prenotazioni confermate.
+
 ### Esempi di prompt da provare:
 ```text
 Vorrei fare un viaggio di 4 giorni a Barcellona a maggio con 600 euro partendo da Verona.
@@ -172,12 +183,19 @@ Aprire il browser all'indirizzo <http://127.0.0.1:8000> e selezionare **`travel_
 ```text
 travel-agency-agent/
 ├── README.md                     # Questa guida
-├── requirements.txt              # Dipendenze Python (ADK, LiteLLM, Pydantic, HTTPX)
+├── requirements.txt              # Dipendenze Python (ADK, LiteLLM, Pydantic, HTTPX, Phoenix)
 ├── .env.example                  # Template configurazione ambiente
 ├── .env                          # Configurazioni e chiavi API cifrate con dotenvx
 ├── demo.py                       # Runner interattivo da terminale con log di stato
+├── benchmark/                    # Suite di Benchmarking ed Evaluation per tesi/ricerca
+│   ├── dataset.json              # Golden dataset con 10 scenari tassonomici
+│   ├── evaluators.py             # Metriche: Safety, Tool Routing, State, Response Quality
+│   ├── runner.py                 # Task runner per Google ADK InMemoryRunner
+│   ├── run_benchmark.py          # Esecutore CLI e pubblicazione su Arize Phoenix
+│   └── reports/                  # Report Markdown generati automaticamente
 ├── docs/
 │   ├── apiinfo.txt               # Documentazione API esterne
+│   ├── BENCHMARKING_THESIS_GUIDE.md # Guida accademica e metodologica per la tesi
 │   ├── google_flights_openapi_spec.yaml # Specifica OpenAPI Google Flights
 │   └── prompt.txt                # Esempi e scenari di test
 └── travel_agent/                 # Package principale dell'agente ADK
@@ -185,13 +203,34 @@ travel-agency-agent/
     ├── model.py                  # Connettore LiteLLM con client no-thinking
     ├── state.py                  # Schema TripState e tool di gestione sessione
     ├── agent.py                  # Travel Coordinator (Root Agent)
-    ├── tools/                    # Pure Tools (meteo, budget, POI, trasporti)
+    ├── tools/                    # Pure Tools (meteo, budget, POI, voli, hotel)
     └── subagents/                # Agenti specialistici (Destination Advisor, Itinerary Planner)
 ```
 
 ---
 
-## 7. Risoluzione dei Problemi
+## 7. Benchmarking ed Evaluation (Arize Phoenix + Google ADK)
+
+Per la validazione scientifica del comportamento dell'agente, la misurazione delle decisioni di routing e l'estrazione dei vincoli di sessione, è disponibile la suite di benchmarking integrata con **Arize Phoenix**.
+
+### Esecuzione Rapida (Dry Run)
+```bash
+.venv/bin/python benchmark/run_benchmark.py --dry-run
+```
+
+### Esecuzione Completa del Benchmark
+```bash
+.venv/bin/python benchmark/run_benchmark.py --experiment-name exp_baseline_qwen3.5
+```
+
+I risultati, i punteggi degli evaluatori, le distribuzioni delle latenze e i singoli trace waterfall sono consultabili direttamente su Phoenix Web UI:
+👉 **[http://127.0.0.1:6006/experiments](http://127.0.0.1:6006/experiments)**
+
+Per la trattazione teorica e metodologica da includere nella tesi, consultare [docs/BENCHMARKING_THESIS_GUIDE.md](docs/BENCHMARKING_THESIS_GUIDE.md).
+
+---
+
+## 8. Risoluzione dei Problemi
 
 ### `qwen3.5:latest does not support chat`
 Questo accade se si interroga un server Ollama che ha scaricato solo la variante base non allineata a chat, oppure se la porta punta all'istanza Snap predefinita (`11434`). Assicurarsi di:
@@ -273,3 +312,12 @@ Per validare l'agente via terminale (`python demo.py`) o tramite interfaccia Web
 > ```
 - **Cosa verificare:** Esecuzione di **una sola chiamata API** aggregando gli aeroporti (es. `VRN,BGY,VCE`) e confronto dei prezzi a persona.
 
+### Test 5: Ricerca Hotel sulla Meta Confermata
+
+> **Prompt:**
+> ```text
+> Per Vienna cercami tre hotel per le date del viaggio, possibilmente con cancellazione gratuita.
+> ```
+- **Cosa verificare:** Il Coordinator mantiene Vienna come destinazione, invoca
+  `search_hotels`, mostra check-in/check-out, prezzo per notte e totale soggiorno
+  e non presenta le tariffe come prenotazioni confermate.

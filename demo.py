@@ -3,7 +3,11 @@ import json
 from google.adk.runners import InMemoryRunner
 from google.genai import types
 
-from travel_agent import root_agent
+from travel_agent import setup_telemetry, root_agent
+
+# Assicura che la telemetria Phoenix sia inizializzata
+setup_telemetry()
+
 
 
 async def main() -> None:

@@ -4,6 +4,7 @@ from .weather import get_weather_forecast, get_climate_seasonality
 from .budget import calculate_trip_budget
 from .places import search_attractions
 from .flights import search_flights
+from .hotels import search_hotels
 
 __all__ = [
     "get_weather_forecast",
@@ -11,4 +12,5 @@ __all__ = [
     "calculate_trip_budget",
     "search_attractions",
     "search_flights",
+    "search_hotels",
 ]
