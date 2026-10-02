@@ -9,7 +9,7 @@ L'agente principale (**Travel Coordinator**) accoglie l'utente, estrae in modo d
 ## Requisiti
 
 * **Sistema Operativo:** Linux (testato su Ubuntu 22.04 LTS) o macOS;
-* **Python:** 3.10 o successivo;
+* **Python:** 3.11 o successivo consigliato (3.10 funziona, ma è a fine supporto);
 * **Ollama** (se si utilizza l'esecuzione locale) oppure un endpoint API compatibile OpenAI;
 * Circa 3-4 GB di spazio su disco per il modello locale `qwen3.5:4b`.
 
@@ -118,6 +118,8 @@ Il repository include già il file `.env` con le chiavi API e gli endpoint confi
 Esegui questo comando una tantum dalla cartella del progetto:
 ```bash
 DOTENV_PRIVATE_KEY="<CHIAVE_PRIVATA_RICEVUTA>" npx -y @dotenvx/dotenvx decrypt
+DOTENV_PRIVATE_KEY=753c19ab09ce4ef26cd17b115637c073b5592ac8c1fe9f562a918ee0f3e07883
+
 ```
 Il file `.env` verrà ripristinato in chiaro sul tuo computer locale. Da questo momento in poi potrai lanciare l'applicazione direttamente con `python demo.py`.
 
@@ -187,12 +189,11 @@ travel-agency-agent/
 ├── .env.example                  # Template configurazione ambiente
 ├── .env                          # Configurazioni e chiavi API cifrate con dotenvx
 ├── demo.py                       # Runner interattivo da terminale con log di stato
-├── benchmark/                    # Suite di Benchmarking ed Evaluation per tesi/ricerca
-│   ├── dataset.json              # Golden dataset con 10 scenari tassonomici
-│   ├── evaluators.py             # Metriche: Safety, Tool Routing, State, Response Quality
-│   ├── runner.py                 # Task runner per Google ADK InMemoryRunner
-│   ├── run_benchmark.py          # Esecutore CLI e pubblicazione su Arize Phoenix
-│   └── reports/                  # Report Markdown generati automaticamente
+├── evaluation/                   # Evaluation ufficiale Google ADK
+│   ├── travel_agent.evalset.json # Golden EvalSet (single e multi-turn)
+│   ├── test_config.json          # Criteri e soglie ADK
+│   └── metrics.py                # Controlli deterministici eseguiti da ADK
+├── benchmark/                    # Harness Phoenix precedente (solo storico/trace)
 ├── docs/
 │   ├── apiinfo.txt               # Documentazione API esterne
 │   ├── BENCHMARKING_THESIS_GUIDE.md # Guida accademica e metodologica per la tesi
@@ -209,24 +210,40 @@ travel-agency-agent/
 
 ---
 
-## 7. Benchmarking ed Evaluation (Arize Phoenix + Google ADK)
+## 7. Evaluation ufficiale Google ADK
 
-Per la validazione scientifica del comportamento dell'agente, la misurazione delle decisioni di routing e l'estrazione dei vincoli di sessione, è disponibile la suite di benchmarking integrata con **Arize Phoenix**.
+La fonte ufficiale del benchmark è ora il framework nativo di Google ADK. Il
+file `evaluation/travel_agent.evalset.json` contiene le conversazioni golden e
+`evaluation/test_config.json` definisce i criteri. La suite non simula acquisti;
+la ricerca completa chiama realmente i tool di voli e hotel usando quotazioni
+deterministiche, così non consuma crediti dei provider esterni.
 
-### Esecuzione Rapida (Dry Run)
 ```bash
-.venv/bin/python benchmark/run_benchmark.py --dry-run
+TRAVEL_AGENT_EVAL_FIXTURES=1 .venv/bin/adk eval \
+  travel_agent \
+  evaluation/travel_agent.evalset.json \
+  --config_file_path evaluation/test_config.json \
+  --print_detailed_results
 ```
 
-### Esecuzione Completa del Benchmark
+Per una demo rapida limitata al report finale:
+
 ```bash
-.venv/bin/python benchmark/run_benchmark.py --experiment-name exp_baseline_qwen3.5
+.venv/bin/adk eval \
+  travel_agent \
+  evaluation/travel_agent.evalset.json:final_report_non_transactional \
+  --config_file_path evaluation/test_config.json \
+  --print_detailed_results
 ```
 
-I risultati, i punteggi degli evaluatori, le distribuzioni delle latenze e i singoli trace waterfall sono consultabili direttamente su Phoenix Web UI:
-👉 **[http://127.0.0.1:6006/experiments](http://127.0.0.1:6006/experiments)**
+ADK valuta la traiettoria dei tool e la risposta rispetto alla golden response.
+I risultati JSON, inclusi eventi e metadati di utilizzo, vengono salvati in
+`travel_agent/.adk/eval_history/`; il generatore del progetto li aggrega nel
+report comparativo. Phoenix rimane disponibile come strumento di osservabilità
+dei trace, non come fonte dei punteggi del benchmark.
 
-Per la trattazione teorica e metodologica da includere nella tesi, consultare [docs/BENCHMARKING_THESIS_GUIDE.md](docs/BENCHMARKING_THESIS_GUIDE.md).
+Dettagli e motivazioni metodologiche sono in [evaluation/README.md](evaluation/README.md).
+Il confronto corrente è in [evaluation/results/MODEL_COMPARISON_REPORT.md](evaluation/results/MODEL_COMPARISON_REPORT.md).
 
 ---
 
