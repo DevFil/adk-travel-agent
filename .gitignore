@@ -59,4 +59,5 @@ tests/
 scripts/
 web_app.py
 presentazione/
-evaluation/.env
+evaluation/
+.env
