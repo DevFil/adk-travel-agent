@@ -2,11 +2,12 @@
 
 from copy import deepcopy
 import json
-import re
 import unicodedata
 from typing import Any, Dict, List, Mapping, Optional
 
 from google.adk.tools import ToolContext
+
+from .dates import parse_iso_date
 
 
 INITIAL_TRIP_STATE: Dict[str, Any] = {
@@ -21,46 +22,9 @@ INITIAL_TRIP_STATE: Dict[str, Any] = {
     "status": "DISCOVERY",
 }
 
-_PLACEHOLDER_DESTINATIONS = (
-    "da definire",
-    "non definita",
-    "da scegliere",
-    "qualsiasi",
-    "europa",
-)
-
-_MONTH_PATTERN = (
-    "gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|"
-    "settembre|ottobre|novembre|dicembre"
-)
-
-
-def _extract_origins(text: str) -> List[str]:
-    """Estrae città esplicitamente introdotte da 'partenza/partiamo da'."""
-    match = re.search(
-        r"\b(?:con\s+)?(?:partenza|partendo|partiamo|partire)\s+da\s+([^.!?;\n]+)",
-        text,
-        re.IGNORECASE,
-    )
-    if not match:
-        return []
-
-    raw = match.group(1).strip()
-    raw = re.split(
-        r",\s*(?=(?:cerco|voglio|budget|destinazione|meta|durata|periodo)\b)",
-        raw,
-        maxsplit=1,
-        flags=re.IGNORECASE,
-    )[0]
-    raw = re.split(
-        rf"\s+(?:a|in)\s+(?:(?:inizio|met[aà]|fine)\s+)?(?:{_MONTH_PATTERN})\b",
-        raw,
-        maxsplit=1,
-        flags=re.IGNORECASE,
-    )[0]
-    return _clean_list(
-        re.split(r"\s+(?:o|oppure)\s+|/|,", raw, flags=re.IGNORECASE)
-    )
+# Chiave di sessione con cui un client (web UI, demo) dichiara di mostrare da sé
+# itinerario, voli e hotel: in quel caso il modello non li ripete per intero.
+CLIENT_RENDERS_TRIP_DATA = "client_renders_trip_data"
 
 
 def _clean_list(values: Optional[List[str]]) -> List[str]:
@@ -69,125 +33,9 @@ def _clean_list(values: Optional[List[str]]) -> List[str]:
     return list(dict.fromkeys(str(value).strip() for value in values if str(value).strip()))
 
 
-_STARS = r"(?:\*|\b(?:stelle|star)\b)"
-
-
-def _extract_hotel_class(text: str) -> Optional[str]:
-    """Estrae vincoli di classe/stelle hotel (es. 'minimo 3 stelle' -> '3,4,5')."""
-    if re.search(
-        r"\b(?:qualsiasi\s+classe|qualsiasi\s+hotel|senza\s+preferenze\s+sulle\s+stelle)\b",
-        text,
-        re.IGNORECASE,
-    ):
-        return ""
-
-    min_match = re.search(
-        rf"\b(?:min(?:imo)?|almeno|a\s+partire\s+da|da)\s+([2-5])\s*{_STARS}"
-        r"|\b([2-5])\s*\+\s*(?:\*|\b(?:stelle|star)\b)?"
-        rf"|\b([2-5])\s*{_STARS}\s*(?:o\s+pi[uù]|in\s+su)\b",
-        text,
-        re.IGNORECASE,
-    )
-    if min_match:
-        star = int(min_match.group(1) or min_match.group(2) or min_match.group(3))
-        return ",".join(str(s) for s in range(star, 6))
-
-    range_match = re.search(
-        rf"\b([2-5])\s*(?:o|-|e)\s*([2-5])\s*{_STARS}",
-        text,
-        re.IGNORECASE,
-    )
-    if range_match:
-        s1, s2 = sorted([int(range_match.group(1)), int(range_match.group(2))])
-        return ",".join(str(s) for s in range(s1, s2 + 1))
-
-    exact_match = re.search(
-        rf"(?:\bhotel\s+(?:a\s+)?)?([2-5])\s*{_STARS}",
-        text,
-        re.IGNORECASE,
-    )
-    if exact_match:
-        return exact_match.group(1)
-
-    return None
-
-
-def _is_placeholder_destination(value: Optional[str]) -> bool:
-    if not value:
-        return False
-    normalized = value.strip().casefold()
-    return any(normalized == item or normalized.startswith(f"{item} ") for item in _PLACEHOLDER_DESTINATIONS)
-
-
 def _destination_key(value: Any) -> str:
     normalized = unicodedata.normalize("NFKD", str(value or "").strip().casefold())
     return "".join(char for char in normalized if not unicodedata.combining(char))
-
-
-def extract_basic_trip_constraints(text: str, state: Dict[str, Any]) -> Dict[str, Any]:
-    """Estrae soltanto vincoli non ambigui, senza affidarsi al modello."""
-    trip = _migrate_trip(state.get("trip", {}))
-    updates: Dict[str, Any] = {}
-
-    origins = _extract_origins(text)
-    if origins:
-        trip["origins"] = origins
-        updates["origins"] = origins
-
-    duration_match = re.search(r"\b(\d{1,2})\s*(?:giorn[io]|gg)\b", text, re.IGNORECASE)
-    if duration_match:
-        duration = max(1, min(int(duration_match.group(1)), 60))
-        trip["duration_days"] = duration
-        updates["duration_days"] = duration
-
-    period_match = re.search(
-        rf"\b(?:(inizio|met[aà]|fine)\s+)?({_MONTH_PATTERN})(?:\s+(20\d{{2}}))?\b",
-        text,
-        re.IGNORECASE,
-    )
-    if period_match:
-        period = " ".join(part for part in period_match.groups() if part).lower()
-        trip["start_date"] = period
-        updates["start_date"] = period
-
-    travelers_patterns = (
-        r"\b(?:saremo|siamo|viaggiamo)\s+in\s+(\d{1,2})\b",
-        r"\b(\d{1,2})\s+(?:persone|viaggiatori|adulti)\b",
-    )
-    for pattern in travelers_patterns:
-        match = re.search(pattern, text, re.IGNORECASE)
-        if match:
-            travelers = max(1, min(int(match.group(1)), 30))
-            trip["travelers_count"] = travelers
-            updates["travelers_count"] = travelers
-            break
-
-    budget_patterns = (
-        r"\bbudget\s+(?:di\s+)?(?:circa\s+)?(\d+(?:[.,]\d+)?)\s*(?:€|euro)",
-        r"\b(\d+(?:[.,]\d+)?)\s*(?:€|euro)\s+(?:a|per)\s+persona\b",
-    )
-    for pattern in budget_patterns:
-        match = re.search(pattern, text, re.IGNORECASE)
-        if match:
-            budget = float(match.group(1).replace(",", "."))
-            trip["budget_per_person_eur"] = budget
-            updates["budget_per_person_eur"] = budget
-            break
-
-    hotel_class = _extract_hotel_class(text)
-    if hotel_class is not None:
-        hotel_class_val = hotel_class if hotel_class else None
-        trip["hotel_class"] = hotel_class_val
-        updates["hotel_class"] = hotel_class_val
-
-    if trip.get("destination"):
-        trip["status"] = "LOGISTICS_PLANNING"
-    elif state.get("destination_advice"):
-        trip["status"] = "DESTINATION_CHOICE"
-    else:
-        trip["status"] = "DISCOVERY"
-    state["trip"] = trip
-    return updates
 
 
 def _selected_destination_quote(state: Mapping[str, Any], destination: str) -> Optional[Dict[str, Any]]:
@@ -214,8 +62,6 @@ def _migrate_trip(raw_trip: Mapping[str, Any]) -> Dict[str, Any]:
 
     if trip["budget_per_person_eur"] is None and raw_trip.get("budget_eur") is not None:
         trip["budget_per_person_eur"] = raw_trip["budget_eur"]
-    if _is_placeholder_destination(trip.get("destination")):
-        trip["destination"] = None
     trip["interests"] = _clean_list(trip.get("interests"))
     return trip
 
@@ -249,12 +95,12 @@ def update_trip_details(
     hotel_class: Optional[str] = None,
     tool_context: Optional[ToolContext] = None,
 ) -> Dict[str, Any]:
-    """Salva i vincoli espliciti dell'utente; non usare destinazioni segnaposto.
+    """Salva i vincoli espliciti dell'utente.
 
     Args:
         origins: Tutte le città di partenza indicate.
-        destination: Meta scelta, solo se reale e confermata.
-        start_date: Data, mese o periodo testuale indicato dall'utente.
+        destination: Meta confermata dall'utente.
+        start_date: Data di partenza YYYY-MM-DD.
         duration_days: Durata in giorni.
         budget_per_person_eur: Budget massimo per singolo viaggiatore.
         travelers_count: Numero di viaggiatori.
@@ -264,6 +110,9 @@ def update_trip_details(
     if tool_context is None:
         return {"ok": False, "error": "ToolContext non disponibile"}
 
+    if start_date is not None and parse_iso_date(start_date) is None:
+        return {"ok": False, "error": f"start_date '{start_date}' non valida: usa il formato YYYY-MM-DD."}
+
     trip = get_trip_state(tool_context)
     updated: Dict[str, Any] = {}
 
@@ -271,7 +120,7 @@ def update_trip_details(
         clean_origins = _clean_list(origins)
         trip["origins"] = clean_origins
         updated["origins"] = clean_origins
-    if destination is not None and not _is_placeholder_destination(destination):
+    if destination is not None:
         clean_destination = destination.strip()
         trip["destination"] = clean_destination or None
         updated["destination"] = trip["destination"]
@@ -312,11 +161,78 @@ def update_trip_details(
     return {"ok": True, "updated": updated, "missing": _missing_fields(trip)}
 
 
-def view_trip_summary(tool_context: Optional[ToolContext] = None) -> Dict[str, Any]:
-    """Restituisce il profilo viaggio corrente."""
+def _quote_options(quote: Mapping[str, Any], kind: str) -> List[Dict[str, Any]]:
+    """Opzioni numerate di una quotazione, nello stesso ordine del riquadro mostrato all'utente."""
+    options = [opt for opt in quote.get("options") or [] if isinstance(opt, dict)]
+    if options:
+        return options
+    fallback = (
+        {
+            "airline": quote.get("best_airline"),
+            "departure_airport": quote.get("best_departure_airport"),
+            "departure_airport_name": quote.get("best_departure_airport_name"),
+            "price_per_person_eur": quote.get("best_price_per_person_eur"),
+            "price_total_eur": quote.get("best_price_total_eur"),
+        }
+        if kind == "flight"
+        else {
+            "name": quote.get("best_hotel"),
+            "price_per_night_eur": quote.get("best_price_per_night_eur"),
+            "price_total_eur": quote.get("best_price_total_eur"),
+        }
+    )
+    fallback = {key: value for key, value in fallback.items() if value is not None}
+    return [fallback] if fallback else []
+
+
+def select_trip_options(
+    flight_option: Optional[int] = None,
+    hotel_option: Optional[int] = None,
+    tool_context: Optional[ToolContext] = None,
+) -> Dict[str, Any]:
+    """Registra volo e/o hotel scelti dall'utente (selezionati, non prenotati).
+
+    Args:
+        flight_option: Numero (da 1) del volo scelto nel riquadro.
+        hotel_option: Numero (da 1) dell'hotel scelto nel riquadro.
+    """
     if tool_context is None:
         return {"ok": False, "error": "ToolContext non disponibile"}
-    return {"ok": True, "trip": get_trip_state(tool_context)}
+
+    state = tool_context.state
+    selected: Dict[str, Any] = {}
+    errors: List[str] = []
+    for kind, number, quote_key, state_key in (
+        ("flight", flight_option, "last_flight_quote", "selected_flight_option"),
+        ("hotel", hotel_option, "last_hotel_quote", "selected_hotel_option"),
+    ):
+        if number is None:
+            continue
+        label = "volo" if kind == "flight" else "hotel"
+        quote = state.get(quote_key)
+        options = _quote_options(quote, kind) if isinstance(quote, dict) else []
+        if not options:
+            errors.append(f"Nessuna ricerca {label} disponibile: esegui prima la ricerca.")
+            continue
+        if not 1 <= int(number) <= len(options):
+            errors.append(f"Opzione {label} {number} inesistente: scegli un numero da 1 a {len(options)}.")
+            continue
+        option = {key: value for key, value in options[int(number) - 1].items() if value is not None}
+        state[state_key] = {
+            "selection_status": "selected_not_booked",
+            "quote_id": quote.get("quote_id"),
+            "selected_option": option,
+        }
+        selected[kind] = option
+
+    report_ready = bool(state.get("selected_flight_option") and state.get("selected_hotel_option"))
+    state["report_ready"] = report_ready
+    result: Dict[str, Any] = {"ok": bool(selected) and not errors, "selected": selected, "report_ready": report_ready}
+    if errors:
+        result["errors"] = errors
+    if not selected and not errors:
+        result["error"] = "Indica il numero dell'opzione di volo e/o hotel scelta."
+    return result
 
 
 def _compact_quote_for_prompt(value: Any) -> Any:
@@ -366,6 +282,26 @@ def _compact_hotel_quote_for_prompt(value: Any) -> Any:
     return {key: value.get(key) for key in keys if value.get(key) is not None}
 
 
+def _compact_itinerary_for_prompt(itinerary: Any) -> Dict[str, Any]:
+    """Itinerario ridotto alle sole fasce giornaliere (senza note, costi e attrazioni)."""
+    days = itinerary.get("days") if isinstance(itinerary, dict) else None
+    if not isinstance(days, list) or not all(isinstance(day, dict) for day in days):
+        return {
+            "destination": itinerary.get("destination") if isinstance(itinerary, dict) else None,
+            "note": "Piano completo omesso dal prompt per contenere i token.",
+        }
+    return {
+        "destination": itinerary.get("destination"),
+        "days": [
+            {
+                "day": day.get("day"),
+                **{slot: str(day.get(slot) or "")[:160] for slot in ("morning", "afternoon", "evening")},
+            }
+            for day in days[:14]
+        ],
+    }
+
+
 def compact_state_for_prompt(state: Mapping[str, Any]) -> str:
     """Serializza solo lo stato utile al coordinatore, con un limite prudente."""
     snapshot: Dict[str, Any] = {"trip": _migrate_trip(state.get("trip", {}))}
@@ -391,6 +327,9 @@ def compact_state_for_prompt(state: Mapping[str, Any]) -> str:
                 value = _compact_quote_for_prompt(value)
             elif key in ("last_hotel_quote", "previous_hotel_quote"):
                 value = _compact_hotel_quote_for_prompt(value)
+            elif key == "itinerary_plan" and isinstance(value, dict):
+                # Le attrazioni grezze (coordinate, durate) servono solo alla mappa della UI.
+                value = {k: v for k, v in value.items() if k != "attractions"}
             snapshot[key] = value
 
     if snapshot.get("itinerary_plan"):
@@ -401,14 +340,7 @@ def compact_state_for_prompt(state: Mapping[str, Any]) -> str:
         snapshot["trip"]["status"] = "DESTINATION_CHOICE"
 
     serialized = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":"), default=str)
-    if len(serialized) > 6000:
-        itinerary = snapshot.get("itinerary_plan")
-        if itinerary:
-            snapshot["itinerary_plan"] = {
-                "destination": itinerary.get("destination") if isinstance(itinerary, dict) else None,
-                "note": "Piano completo omesso dal prompt per contenere i token.",
-            }
-        serialized = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":"), default=str)
+    # Si sfoltiscono prima i consigli sulle mete, poi (se serve ancora) l'itinerario.
     if len(serialized) > 6000 and snapshot.get("destination_advice"):
         advice = snapshot["destination_advice"]
         if isinstance(advice, dict):
@@ -423,6 +355,19 @@ def compact_state_for_prompt(state: Mapping[str, Any]) -> str:
             }
         else:
             snapshot["destination_advice"] = str(advice)[:1500]
+        serialized = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":"), default=str)
+    if len(serialized) > 6000:
+        itinerary = snapshot.get("itinerary_plan")
+        if itinerary:
+            # Prima si tengono solo le fasce dei giorni: il report finale deve riportare
+            # il piano aggiornato, comprese le modifiche fatte con l'Itinerary Planner.
+            snapshot["itinerary_plan"] = _compact_itinerary_for_prompt(itinerary)
+            serialized = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":"), default=str)
+        if itinerary and len(serialized) > 6000:
+            snapshot["itinerary_plan"] = {
+                "destination": itinerary.get("destination") if isinstance(itinerary, dict) else None,
+                "note": "Piano completo omesso dal prompt per contenere i token.",
+            }
         serialized = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":"), default=str)
     if len(serialized) > 6000:
         serialized = json.dumps(

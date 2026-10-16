@@ -6,21 +6,21 @@ from copy import deepcopy
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
-import httpx
 from dotenv import load_dotenv
 from google.adk.tools import ToolContext
 
-from .flights import _format_date_with_source, _provider_error_code, _provider_http_error
+from . import _searchapi
+from ..dates import parse_iso_date
+from .evaluation_fixtures import hotel_search_fixture
 
 
 load_dotenv()
 
-# Chiave volutamente distinta da SEARCHAPI_KEY, riservata ai voli.
-SEARCHAPI_HOTELS_KEY = os.getenv("SEARCHAPI_HOTELS_KEY", "")
-SEARCHAPI_URL = "https://www.searchapi.io/api/v1/search"
-
-_CACHE_TTL_SECONDS = 15 * 60
-_CACHE: Dict[str, tuple[datetime, Dict[str, Any]]] = {}
+# Chiave dedicata hotel se specificata, altrimenti riusa SEARCHAPI_KEY per un setup a chiave unica.
+SEARCHAPI_HOTELS_KEY = os.getenv("SEARCHAPI_HOTELS_KEY") or os.getenv("SEARCHAPI_KEY", "")
+_CACHE: _searchapi.QuoteCache = {}
+# Opzioni mostrate all'utente; nel prompt del modello ne arrivano solo le prime 3.
+_MAX_HOTEL_OPTIONS = 6
 _PARSER_VERSION = "v2-before-taxes"
 
 
@@ -116,7 +116,7 @@ def search_hotels(
     free_cancellation: bool = False,
     tool_context: Optional[ToolContext] = None,
 ) -> Dict[str, Any]:
-    """Cerca fino a tre hotel. Usa date YYYY-MM-DD; hotel_class accetta 2-5 separati da virgola."""
+    """Cerca fino a sei hotel. Date YYYY-MM-DD; hotel_class accetta 2-5 separati da virgola."""
     destination = str(destination or "").strip()
     if not destination:
         return {"ok": False, "error": "Destinazione mancante per la ricerca hotel."}
@@ -130,10 +130,14 @@ def search_hotels(
 
     source_period = trip.get("start_date") or check_in_date
     if not source_period:
-        return {"ok": False, "error": "Data o periodo di check-in mancante."}
-
-    check_in, date_source = _format_date_with_source(source_period)
-    check_in_value = date.fromisoformat(check_in)
+        return {"ok": False, "error": "Data di check-in mancante (YYYY-MM-DD)."}
+    # Date: il modello le passa già in formato ISO.
+    check_in_value = parse_iso_date(source_period)
+    if check_in_value is None:
+        return {"ok": False, "error": f"Data di check-in '{source_period}' non valida: usa il formato YYYY-MM-DD."}
+    if check_in_value < date.today():
+        return {"ok": False, "error": f"La data di check-in {check_in_value.isoformat()} è nel passato."}
+    check_in = check_in_value.isoformat()
 
     if adults is None:
         adults = trip.get("travelers_count") or 1
@@ -141,12 +145,33 @@ def search_hotels(
     if not 1 <= adults <= 10:
         return {"ok": False, "error": "Il numero di adulti deve essere compreso tra 1 e 10."}
 
+    if duration_days is None:
+        duration_days = trip.get("duration_days")
+    fixture = hotel_search_fixture(
+        destination=destination,
+        check_in_date=check_in,
+        check_out_date=check_out_date,
+        duration_days=max(1, int(duration_days or 1)),
+        adults=adults,
+        hotel_class=hotel_class,
+    )
+    if fixture is not None:
+        _store_quote(tool_context, fixture)
+        return fixture
+
+
     if check_out_date:
-        check_out, _ = _format_date_with_source(check_out_date)
-        check_out_value = date.fromisoformat(check_out)
+        check_out_value = parse_iso_date(check_out_date)
+        if check_out_value is None:
+            return {"ok": False, "error": f"Data di check-out '{check_out_date}' non valida: usa il formato YYYY-MM-DD."}
+        check_out = check_out_value.isoformat()
         if check_out_value <= check_in_value:
-            return {"ok": False, "error": "Il check-out deve essere successivo al check-in."}
-        nights = (check_out_value - check_in_value).days
+            dur = max(2, int(trip.get("duration_days") or 4))
+            nights = dur - 1
+            check_out_value = check_in_value + timedelta(days=nights)
+            check_out = check_out_value.isoformat()
+        else:
+            nights = (check_out_value - check_in_value).days
         duration_days = nights + 1
     else:
         if duration_days is None:
@@ -157,11 +182,7 @@ def search_hotels(
         nights = max(1, duration_days - 1)
         check_out = (check_in_value + timedelta(days=nights)).isoformat()
 
-    quote_scope = {
-        "explicit_date": "exact_or_derived_window",
-        "representative_month_date": "representative_period",
-        "default_date": "default_window",
-    }[date_source]
+    quote_scope = "exact_or_derived_window"
 
     if max_price_per_night_eur is not None and max_price_per_night_eur <= 0:
         return {"ok": False, "error": "Il prezzo massimo per notte deve essere positivo."}
@@ -184,23 +205,13 @@ def search_hotels(
     }
     criteria_key = "|".join(f"{key}={value}" for key, value in criteria.items())
     cache_key = f"{_PARSER_VERSION}|{criteria_key}|{quote_scope}|{source_period}"
-    cached = _CACHE.get(cache_key)
+    cached = _searchapi.cache_get(_CACHE, cache_key)
     if cached:
-        cached_at, cached_result = cached
-        if (datetime.now(timezone.utc) - cached_at).total_seconds() <= _CACHE_TTL_SECONDS:
-            result = deepcopy(cached_result)
-            _store_quote(tool_context, result)
-            return result
-        _CACHE.pop(cache_key, None)
+        _store_quote(tool_context, cached)
+        return cached
 
     if not SEARCHAPI_HOTELS_KEY:
-        return {
-            "ok": False,
-            "error": "SEARCHAPI_HOTELS_KEY non configurata.",
-            "error_code": "provider_not_configured",
-            "terminal_for_turn": True,
-            "instruction": "Configura la chiave hotel; non riprovare e non inventare prezzi.",
-        }
+        return _searchapi.missing_key_error("SEARCHAPI_KEY", "hotel")
 
     params: Dict[str, Any] = {
         "engine": "google_hotels",
@@ -222,45 +233,9 @@ def search_hotels(
     if free_cancellation:
         params["free_cancellation"] = True
 
-    data: Optional[Dict[str, Any]] = None
-    last_error = None
-    last_status_code: Optional[int] = None
-    for _ in range(2):
-        try:
-            response = httpx.get(SEARCHAPI_URL, params=params, timeout=15.0)
-            last_status_code = response.status_code
-            if response.status_code == 200:
-                candidate = response.json()
-                if not isinstance(candidate, dict):
-                    last_error = "Risposta SearchApi Hotels non valida (formato inatteso)"
-                    continue
-                if candidate.get("error"):
-                    last_error = str(candidate["error"])
-                    break
-                else:
-                    data = candidate
-                    break
-            else:
-                last_error = _provider_http_error(response)
-                if 400 <= response.status_code < 500:
-                    break
-        except Exception as exc:
-            last_error = f"Errore di rete ({exc.__class__.__name__}): {exc}"
-
-    if data is None:
-        terminal = last_status_code is not None and 400 <= last_status_code < 500
-        return {
-            "ok": False,
-            "error": last_error or "Impossibile recuperare gli hotel da SearchApi.",
-            "error_code": _provider_error_code(last_status_code),
-            "terminal_for_turn": terminal,
-            "instruction": (
-                "Non riprovare in questo turno. Riporta esattamente l'errore del provider; "
-                "non definirlo temporaneo e non inventare prezzi."
-                if terminal
-                else "Segnala l'errore senza inventare prezzi."
-            ),
-        }
+    data, error = _searchapi.search(params, label="Hotels", timeout=15.0)
+    if error:
+        return error
 
     search_information = data.get("search_information") or {}
     if search_information.get("is_location_fallback"):
@@ -271,7 +246,14 @@ def search_hotels(
         }
 
     options = []
+    seen_hotels = set()
     for item in data.get("properties") or []:
+        # La stessa struttura può comparire con più offerte: i risultati sono già
+        # ordinati per prezzo, quindi si tiene la prima (la più economica).
+        hotel_key = str(item.get("name") or "").strip().casefold()
+        if hotel_key and hotel_key in seen_hotels:
+            continue
+        seen_hotels.add(hotel_key)
         offers = [offer for offer in (item.get("offers") or []) if isinstance(offer, dict)]
         priced_offers = []
         for candidate_offer in offers:
@@ -309,6 +291,30 @@ def search_hotels(
             else None
         )
         offer = selected_offer[2] if selected_offer else None
+        img_url = None
+        images = item.get("images")
+        if isinstance(images, list) and images:
+            first_img = images[0]
+            if isinstance(first_img, dict):
+                img_url = first_img.get("thumbnail") or first_img.get("original_image")
+            elif isinstance(first_img, str):
+                img_url = first_img
+        if not img_url:
+            img_url = item.get("thumbnail") or item.get("image") or item.get("photo")
+
+        # Fallback elegante su Unsplash se il provider non include immagini dirette
+        if not img_url:
+            img_url = "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=600&auto=format&fit=crop&q=80"
+
+        hotel_name_clean = item.get("name") or "Hotel"
+        hotel_city_clean = item.get("city") or destination
+        hotel_link = (offer.get("link") if offer else None) or item.get("link")
+        if not hotel_link:
+            hotel_link = f"https://www.google.com/travel/hotels?q={hotel_name_clean.replace(' ', '+')}+{hotel_city_clean.replace(' ', '+')}"
+
+        gps = item.get("gps_coordinates") or {}
+        hotel_lat = gps.get("latitude")
+        hotel_lon = gps.get("longitude")
 
         options.append(
             {
@@ -323,11 +329,14 @@ def search_hotels(
                 "price_tax_status": _price_tax_status(raw_total or raw_per_night),
                 "has_free_cancellation": has_free_cancellation,
                 "offer_source": offer.get("source") if offer else None,
-                "link": (offer.get("link") if offer else None) or item.get("link"),
+                "link": hotel_link,
+                "image": img_url,
                 "property_token": item.get("property_token"),
+                "latitude": hotel_lat,
+                "longitude": hotel_lon,
             }
         )
-        if len(options) >= 3:
+        if len(options) >= _MAX_HOTEL_OPTIONS:
             break
 
     if not options:
@@ -350,7 +359,7 @@ def search_hotels(
             "provider_results_count": len(data.get("properties") or []),
             "booking_status": "not_booked",
         }
-        _CACHE[cache_key] = (datetime.now(timezone.utc), deepcopy(result))
+        _searchapi.cache_put(_CACHE, cache_key, result)
         return result
 
     best = min(options, key=lambda option: option["price_total_eur"])
@@ -399,6 +408,6 @@ def search_hotels(
     result["search_signature"] = signature
     result["retrieved_at"] = retrieved_at.isoformat()
     result["quote_id"] = f"{signature}-{int(retrieved_at.timestamp())}"
-    _CACHE[cache_key] = (retrieved_at, deepcopy(result))
+    _searchapi.cache_put(_CACHE, cache_key, result, at=retrieved_at)
     _store_quote(tool_context, result)
     return result

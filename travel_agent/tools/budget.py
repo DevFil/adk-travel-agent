@@ -1,16 +1,16 @@
 """Tool di calcolo matematico deterministico del budget per il viaggio."""
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 
 def calculate_trip_budget(
     budget_per_person_eur: float,
     duration_days: int,
     travelers_count: int = 1,
-    transport_cost_per_person_eur: float = 0.0,
-    hotel_per_night_eur: float = 0.0,
-    daily_food_per_person_eur: float = 35.0,
-    activities_per_person_eur: float = 0.0,
+    transport_cost_per_person_eur: float = 0,
+    hotel_per_night_eur: float = 0,
+    daily_food_per_person_eur: float = 35,
+    activities_per_person_eur: float = 0,
 ) -> Dict[str, Any]:
     """Verifica un budget per persona; il costo hotel è per camera, le altre voci per persona."""
     travelers = max(1, travelers_count)

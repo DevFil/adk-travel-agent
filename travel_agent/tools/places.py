@@ -1,164 +1,213 @@
-"""Tool di ricerca attrazioni e punti di interesse (POI) tramite Geoapify Places API."""
+"""Tool di ricerca attrazioni e punti di interesse (POI) tramite Google Maps (SearchApi.io)."""
 
 import os
-from typing import Any, Dict, List, Optional
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Dict, List, Literal, Optional, Tuple
 from dotenv import load_dotenv
-import httpx
 
+from . import _searchapi
+from .evaluation_fixtures import attractions_fixture
 from .weather import _geocode_city
 
 load_dotenv()
 
-GEOAPIFY_PLACES_URL = "https://api.geoapify.com/v2/places"
+SEARCHAPI_KEY = os.getenv("SEARCHAPI_KEY", "")
 
-# Categorie Geoapify per il turismo
+# Cache breve per evitare ricerche duplicate nello stesso turno/sessione
+_CACHE: _searchapi.QuoteCache = {}
+
+# Categorie per il turismo
 CATEGORY_MAPPINGS: Dict[str, str] = {
-    "cultura": "heritage,entertainment.museum,building.historic,tourism.sights.place_of_worship",
-    "panorami_natura": "leisure.park,tourism.attraction.viewpoint,natural",
-    "gastronomia": "catering.restaurant",
+    "cultura": "musei e monumenti storici",
+    "panorami_natura": "parchi giardini e punti panoramici",
+    "gastronomia": "migliori ristoranti tipici",
     # I ristoranti hanno una categoria dedicata: non devono finire tra i luoghi da visitare
-    "citta": "building.historic,tourism.sights,leisure.park",
-    "all": "heritage,entertainment.museum,building.historic,tourism.sights.place_of_worship,leisure.park,tourism.attraction.viewpoint",
+    "citta": "principali attrazioni turistiche e monumenti",
+    "all": "principali attrazioni turistiche",
 }
 
-# Parole da escludere per evitare piccole targhe, lapidi, memoriali minori o servizi secondari
-EXCLUDED_KEYWORDS = [
-    "targa", "lapide", "cippo", "plaque", "statua equestre", "memoriale ai caduti",
-    "pa_", "02-", "01-", "monseigneur", "caporal", "docteur", "docteur ",
-    "miret must", "farre rebola", "corkidhi", "layret", "lessing", "memorial",
-    "biblioteca", "library", "farmacia", "pharmacy", "consolato", "ambasciata",
-]
+# Categorie di ricerca tra cui sceglie il modello (valori ammessi nello schema dei tool).
+PlaceCategory = Literal["cultura", "panorami_natura", "gastronomia", "citta"]
+# Categorie assegnate alle attrazioni trovate
+AttractionCategory = Literal["cultura", "panorami_natura", "monumenti_e_scorci", "gastronomia"]
+
+
+def _parse_local_result(item: Dict[str, Any], force_category: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """Estrae e normalizza un punto di interesse restituito da SearchApi Google Maps."""
+    name = item.get("title")
+    if not isinstance(name, str) or len(name.strip()) < 3 or name.strip().isdigit():
+        return None
+    name = name.strip()
+
+    types_list = [item.get("type") or ""]
+    if isinstance(item.get("types"), list):
+        types_list.extend(item.get("types"))
+    types_str = " ".join(t for t in types_list if isinstance(t, str)).lower()
+
+    if force_category == "gastronomia" or any(
+        w in types_str
+        for w in (
+            "ristorante", "trattoria", "osteria", "pizzeria", "cucina",
+            "bar", "caffè", "pub", "restaurant", "food", "catering", "steakhouse"
+        )
+    ):
+        cat: AttractionCategory = "gastronomia"
+        is_indoor = True
+        ticket = 0
+        duration = 1.5
+    elif any(
+        w in types_str
+        for w in (
+            "parco", "giardino", "panoram", "natura", "spiaggia", "lago",
+            "cascata", "riserva", "park", "garden", "viewpoint", "nature", "beach"
+        )
+    ):
+        cat = "panorami_natura"
+        is_indoor = False
+        ticket = 0
+        duration = 2.0
+    elif any(
+        w in types_str
+        for w in (
+            "museo", "galleria", "basilica", "chiesa", "cattedrale", "teatro",
+            "palazzo", "castello", "archeolog", "museum", "gallery", "art",
+            "church", "cathedral", "theatre", "castle", "palace"
+        )
+    ):
+        cat = "cultura"
+        is_indoor = True
+        ticket = 15.0 if any(m in types_str for m in ("museo", "museum", "galleria", "gallery", "palazzo", "castello")) else (5.0 if any(c in types_str for c in ("basilica", "chiesa", "church", "cattedrale", "cathedral")) else 10.0)
+        duration = 2.5
+    else:
+        cat = "monumenti_e_scorci"
+        is_indoor = False
+        ticket = 0
+        duration = 1.0
+
+    raw_addr = item.get("address") or ""
+    neighborhood = "Centro"
+    if raw_addr:
+        parts = [p.strip() for p in raw_addr.split(",") if p.strip()]
+        if parts:
+            first = parts[0]
+            if not any(c.isdigit() for c in first) or len(first.split()) > 1:
+                neighborhood = first
+
+    gps = item.get("gps_coordinates") or {}
+    lat = gps.get("latitude")
+    lon = gps.get("longitude")
+
+    return {
+        "name": name,
+        "category": cat,
+        "neighborhood": neighborhood,
+        "is_indoor": is_indoor,
+        "approx_ticket_eur": ticket,
+        "recommended_duration_hours": duration,
+        "lat": lat,
+        "lon": lon,
+    }
 
 
 def search_attractions(city: str, categories: Optional[List[str]] = None) -> Dict[str, Any]:
-    """Cerca attrazioni turistiche reali e POI tramite Geoapify Places API."""
-    api_key = os.getenv("GEOAPIFY_API_KEY", "")
+    """Cerca attrazioni turistiche reali e POI tramite Google Maps (SearchApi.io).
+
+    `categories` contiene chiavi di CATEGORY_MAPPINGS (es. "cultura"); vuoto = tutte.
+    """
+    unknown = [category for category in categories or [] if category not in CATEGORY_MAPPINGS or category == "all"]
+    if unknown:
+        valid = ", ".join(key for key in CATEGORY_MAPPINGS if key != "all")
+        return {"ok": False, "error": f"Categorie non valide {unknown}: usa {valid}."}
+
+    fixture = attractions_fixture(city, categories)
+    if fixture is not None:
+        return fixture
+
+    api_key = os.getenv("SEARCHAPI_KEY", "")
     if not api_key:
-        return {"ok": False, "error": "GEOAPIFY_API_KEY non configurata"}
+        return _searchapi.missing_key_error("SEARCHAPI_KEY", "attrazioni e luoghi di interesse")
+
     geo = _geocode_city(city)
     if not geo:
         return {"ok": False, "error": f"Impossibile geolocalizzare la città '{city}'"}
 
-    lat, lon = geo["latitude"], geo["longitude"]
+    selected = list(dict.fromkeys(categories or []))
 
-    selected = []
-    for category in categories or []:
-        c_lower = category.strip().lower()
-        if any(term in c_lower for term in ("cult", "muse", "art")):
-            selected.append("cultura")
-        elif any(term in c_lower for term in ("panoram", "natur", "parc", "mar")):
-            selected.append("panorami_natura")
-        elif any(term in c_lower for term in ("cib", "food", "gastr", "ristor", "mangiar")):
-            selected.append("gastronomia")
-        elif any(
-            term in c_lower
-            for term in ("citt", "quartier", "architett", "vita locale", "urban", "street")
-        ):
-            selected.append("citta")
-    selected = list(dict.fromkeys(selected)) or ["all"]
-    geoapify_categories = ",".join(CATEGORY_MAPPINGS[key] for key in selected if key in CATEGORY_MAPPINGS)
+    # Determina le ricerche da effettuare su Google Maps
+    queries: List[Tuple[str, Optional[str]]] = []
+    if selected == ["gastronomia"]:
+        queries.append((f"migliori ristoranti tipici a {city}", "gastronomia"))
+    elif "gastronomia" in selected:
+        queries.append((f"principali attrazioni e luoghi di interesse a {city}", None))
+        queries.append((f"migliori ristoranti tipici a {city}", "gastronomia"))
+    elif selected == ["cultura"]:
+        queries.append((f"principali musei e monumenti storici a {city}", "cultura"))
+    elif selected == ["panorami_natura"]:
+        queries.append((f"parchi e punti panoramici a {city}", "panorami_natura"))
+    else:
+        # Default / citta / categorie multiple: ricerca attrazioni principali + selezione dining
+        queries.append((f"principali attrazioni turistiche a {city}", None))
+        queries.append((f"migliori ristoranti tipici a {city}", "gastronomia"))
 
-    raw_features: List[Dict[str, Any]] = []
+    def _fetch_query(query_text: str) -> Tuple[Optional[List[Dict[str, Any]]], Optional[str]]:
+        cache_key = f"google_maps|{query_text}"
+        cached = _searchapi.cache_get(_CACHE, cache_key)
+        if cached and "local_results" in cached:
+            return cached["local_results"], None
+        params = {
+            "engine": "google_maps",
+            "q": query_text,
+            "api_key": api_key,
+            "hl": "it",
+            "gl": "it",
+        }
+        data, err = _searchapi.search(params, label="Google Maps Places", timeout=12.0)
+        if err:
+            return None, err.get("error")
+        if not data or not isinstance(data.get("local_results"), list):
+            return [], None
+        _searchapi.cache_put(_CACHE, cache_key, data)
+        return data["local_results"], None
 
-    try:
-        # Se la ricerca comprende attrazioni/visite (non solo cibo), interroga prima 'heritage'
-        # che restituisce i monumenti di massimo rilievo storico e mondiale (UNESCO, palazzi storici, basiliche)
-        if selected != ["gastronomia"]:
-            try:
-                resp_her = httpx.get(
-                    GEOAPIFY_PLACES_URL,
-                    params={
-                        "categories": "heritage",
-                        "filter": f"circle:{lon},{lat},10000",
-                        "limit": 15,
-                        "apiKey": api_key,
-                    },
-                    timeout=8.0,
-                )
-                if resp_her.status_code == 200:
-                    raw_features.extend(resp_her.json().get("features", []))
-            except Exception:
-                pass
+    raw_results_with_cat: List[Tuple[Dict[str, Any], Optional[str]]] = []
+    last_error: Optional[str] = None
 
-        # Interroga le categorie specifiche o generali richieste
-        resp = httpx.get(
-            GEOAPIFY_PLACES_URL,
-            params={
-                "categories": geoapify_categories,
-                "filter": f"circle:{lon},{lat},8000",
-                "bias": f"proximity:{lon},{lat}",
-                "limit": 30,
-                "apiKey": api_key,
-            },
-            timeout=10.0,
-        )
-        resp.raise_for_status()
-        raw_features.extend(resp.json().get("features", []))
+    if len(queries) == 1:
+        res_list, err = _fetch_query(queries[0][0])
+        if err:
+            last_error = err
+        elif res_list:
+            for item in res_list:
+                raw_results_with_cat.append((item, queries[0][1]))
+    else:
+        with ThreadPoolExecutor(max_workers=min(len(queries), 3)) as executor:
+            futures = [executor.submit(_fetch_query, q[0]) for q in queries]
+            for (q_text, force_cat), fut in zip(queries, futures):
+                try:
+                    res_list, err = fut.result()
+                    if err:
+                        last_error = err
+                    elif res_list:
+                        for item in res_list:
+                            raw_results_with_cat.append((item, force_cat))
+                except Exception as exc:
+                    last_error = f"Errore Google Maps: {exc}"
 
-    except httpx.HTTPStatusError as e:
-        if not raw_features:
-            return {"ok": False, "error": f"Geoapify Places ha risposto HTTP {e.response.status_code}"}
-    except Exception as e:
-        if not raw_features:
-            return {"ok": False, "error": f"Errore Geoapify Places ({e.__class__.__name__})"}
+    if not raw_results_with_cat and last_error:
+        return {"ok": False, "error": last_error}
 
     attractions_list: List[Dict[str, Any]] = []
     seen_names = set()
 
-    for feat in raw_features:
-        props = feat.get("properties", {})
-        name = props.get("name")
-        if not name or len(name) < 4:
+    for item, force_cat in raw_results_with_cat:
+        parsed = _parse_local_result(item, force_category=force_cat)
+        if not parsed:
             continue
-
-        name_lower = name.lower()
-        categories_feat = props.get("categories", [])
-        categories_str = str(categories_feat).lower()
-
-        # Esclude lapidi, memoriali minori e opere d'arte da strada (murales/statue secondarie)
-        if (
-            any(bad in name_lower for bad in EXCLUDED_KEYWORDS)
-            or "memorial" in categories_str
-            or "artwork" in categories_str
-        ):
-            continue
-
-        simplified = name.split(" - ")[0].split(" (")[0].strip().lower()
+        simplified = parsed["name"].split(" - ")[0].split(" (")[0].strip().lower()
         if simplified in seen_names:
             continue
         seen_names.add(simplified)
-
-        is_indoor = any(c in categories_str for c in ["museum", "building", "place_of_worship", "theatre"])
-
-        if any("restaurant" in c or "food" in c for c in categories_feat):
-            item_cat = "gastronomia"
-        elif any("museum" in c or "place_of_worship" in c or "heritage" in c for c in categories_feat):
-            if any(sq in name_lower for sq in ("piazza", "square", "plaza", "parc", "park", "jardin", "giardino")):
-                item_cat = "monumenti_e_scorci"
-                is_indoor = False
-            else:
-                item_cat = "cultura"
-        elif any("park" in c or "natural" in c or "viewpoint" in c for c in categories_feat):
-            item_cat = "panorami_natura"
-            is_indoor = False
-        else:
-            item_cat = "monumenti_e_scorci"
-
-        neighborhood = props.get("suburb") or props.get("quarter") or props.get("district") or "Centro"
-        ticket_cost = (
-            15.0 if ("museum" in categories_str or ("heritage" in categories_str and is_indoor))
-            else (5.0 if "place_of_worship" in categories_str else 0.0)
-        )
-        duration_hours = 2.5 if is_indoor else 1.5
-
-        attractions_list.append({
-            "name": name,
-            "category": item_cat,
-            "neighborhood": neighborhood,
-            "is_indoor": is_indoor,
-            "approx_ticket_eur": ticket_cost,
-            "recommended_duration_hours": duration_hours,
-        })
+        attractions_list.append(parsed)
 
     visit_places = [
         attraction
@@ -170,14 +219,16 @@ def search_attractions(city: str, categories: Optional[List[str]] = None) -> Dic
         for attraction in attractions_list
         if attraction.get("category") == "gastronomia"
     ]
+
     if visit_places:
-        attractions_list = visit_places[:14] + dining_places[:2]
+        # Fino a 14 attrazioni diurne e 7 ristoranti per la sera
+        final_attractions = visit_places[:14] + dining_places[:7]
     else:
-        attractions_list = dining_places[:2]
+        final_attractions = dining_places[:7]
 
     return {
         "ok": True,
         "city": geo["name"],
         "country": geo["country"],
-        "attractions": attractions_list,
+        "attractions": final_attractions,
     }

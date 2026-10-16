@@ -4,6 +4,8 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 import httpx
 
+from .evaluation_fixtures import climate_fixture
+
 GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
@@ -31,12 +33,6 @@ WEATHER_CODES: Dict[int, str] = {
     95: "Temporale",
     96: "Temporale con grandine",
     99: "Temporale violento con grandine",
-}
-
-MONTH_MAP: Dict[str, int] = {
-    "gennaio": 1, "febbraio": 2, "marzo": 3, "aprile": 4,
-    "maggio": 5, "giugno": 6, "luglio": 7, "agosto": 8,
-    "settembre": 9, "ottobre": 10, "novembre": 11, "dicembre": 12,
 }
 
 
@@ -145,20 +141,18 @@ def get_weather_forecast(city: str, days: int = 5) -> Dict[str, Any]:
         return {"ok": False, "error": f"Errore nel recupero previsioni: {str(e)}"}
 
 
-def get_climate_seasonality(city: str, month: str | int) -> Dict[str, Any]:
-    """Restituisce temperature e pioggia medie storiche per città e mese."""
-    month_num: Optional[int] = None
-    if isinstance(month, int):
-        month_num = month
-    elif isinstance(month, str):
-        cleaned = month.strip().lower()
-        if cleaned.isdigit():
-            month_num = int(cleaned)
-        else:
-            month_num = MONTH_MAP.get(cleaned)
+def get_climate_seasonality(city: str, month: int) -> Dict[str, Any]:
+    """Restituisce temperature e pioggia medie storiche per città e mese (1-12)."""
+    try:
+        month_num = int(month)
+    except (TypeError, ValueError):
+        month_num = 0
+    if not 1 <= month_num <= 12:
+        return {"ok": False, "error": f"Mese '{month}' non valido: usa un numero da 1 a 12."}
 
-    if not month_num or not (1 <= month_num <= 12):
-        return {"ok": False, "error": f"Mese '{month}' non recognized (usa es. 'maggio' o numero 1-12)"}
+    fixture = climate_fixture(city, month_num)
+    if fixture is not None:
+        return fixture
 
     cache_key = f"{city.strip().lower()}:{month_num}"
     if cache_key in _CLIMATE_CACHE:

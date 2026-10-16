@@ -1,20 +1,20 @@
-"""Schemi portabili e validazione locale degli agenti specialistici."""
+"""Schemi di input e di output degli agenti specialistici."""
 
-import json
 from typing import Any, Dict, List, Literal, Optional
 
-import json_repair
-from google.genai import types
 from pydantic import BaseModel, Field
 
 
 class DestinationAdvisorInput(BaseModel):
     origins: List[str] = Field(default_factory=list)
-    period: str
+    period: str = Field(description="Data di partenza YYYY-MM-DD")
     duration_days: int
     budget_per_person_eur: Optional[float] = None
     travelers_count: int = 1
     interests: List[str] = Field(default_factory=list)
+    user_request: Optional[str] = Field(
+        default=None, description="Vincoli dell'utente sulla meta (area, clima, tipo)"
+    )
 
 
 class DestinationOption(BaseModel):
@@ -39,7 +39,7 @@ class DestinationAdvice(BaseModel):
 
 class ItineraryPlannerInput(BaseModel):
     destination: str
-    period: Optional[str] = None
+    period: Optional[str] = Field(default=None, description="Data di partenza YYYY-MM-DD")
     duration_days: int
     interests: List[str] = Field(default_factory=list)
     budget_per_person_eur: Optional[float] = None
@@ -63,34 +63,3 @@ class ItineraryPlan(BaseModel):
     meals_eur_per_person_per_day: Optional[float] = None
     notes: List[str] = Field(default_factory=list)
 
-
-def make_json_output_normalizer(schema: type[BaseModel]):
-    """Valida JSON localmente senza usare response_format del provider."""
-
-    def normalize(callback_context, llm_response):
-        del callback_context
-        content = llm_response.content
-        if not content or llm_response.partial:
-            return None
-        if any(part.function_call for part in content.parts or []):
-            return None
-        raw = "".join(part.text or "" for part in content.parts or []).strip()
-        if not raw:
-            return None
-        try:
-            data = json_repair.loads(raw)
-            validated = schema.model_validate(data)
-        except Exception:
-            return None
-
-        normalized = json.dumps(
-            validated.model_dump(mode="json"),
-            ensure_ascii=False,
-            separators=(",", ":"),
-        )
-        return llm_response.model_copy(
-            update={"content": types.Content(role=content.role or "model", parts=[types.Part(text=normalized)])},
-            deep=True,
-        )
-
-    return normalize

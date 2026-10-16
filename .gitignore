@@ -13,11 +13,7 @@ ENV/
 env/
 
 # Environment variables and secrets (encrypted .env is committed, private keys are NOT)
-.env.keys
-.env.me
-.env.vault
-.env.local
-*.key
+
 
 # Google ADK local storage and SQLite DBs
 .adk/
@@ -55,3 +51,12 @@ Thumbs.db
 
 OPTIMIZATION_LOG.md
 TOKEN_CONTEXT_OPTIMIZATION.md
+
+docs/
+benchmark/
+web/
+tests/
+scripts/
+web_app.py
+presentazione/
+evaluation/
