@@ -11,15 +11,14 @@ from google.adk.tools import ToolContext
 
 from . import _searchapi
 from ..dates import parse_iso_date
+from .airports import get_country_code
 from .evaluation_fixtures import hotel_search_fixture
 
 
 load_dotenv()
 
-# Chiave dedicata hotel se specificata, altrimenti riusa SEARCHAPI_KEY per un setup a chiave unica.
 SEARCHAPI_HOTELS_KEY = os.getenv("SEARCHAPI_HOTELS_KEY") or os.getenv("SEARCHAPI_KEY", "")
 _CACHE: _searchapi.QuoteCache = {}
-# Opzioni mostrate all'utente; nel prompt del modello ne arrivano solo le prime 3.
 _MAX_HOTEL_OPTIONS = 6
 _PARSER_VERSION = "v2-before-taxes"
 
@@ -30,8 +29,6 @@ def _number(price: Any) -> Optional[float]:
         return round(float(price), 2)
     if not isinstance(price, dict):
         return None
-    # SearchApi può restituire il totale standard oppure soltanto l'importo
-    # prima delle tasse. Il payload reale del 26/09/2026 usa quest'ultimo.
     for key in (
         "extracted_price",
         "extracted_price_with_taxes",
@@ -157,7 +154,7 @@ def search_hotels(
     )
     if fixture is not None:
         _store_quote(tool_context, fixture)
-        return fixture
+        return _searchapi.slim_for_llm(fixture, "hotel")
 
 
     if check_out_date:
@@ -208,11 +205,13 @@ def search_hotels(
     cached = _searchapi.cache_get(_CACHE, cache_key)
     if cached:
         _store_quote(tool_context, cached)
-        return cached
+        return _searchapi.slim_for_llm(cached, "hotel")
 
     if not SEARCHAPI_HOTELS_KEY:
         return _searchapi.missing_key_error("SEARCHAPI_KEY", "hotel")
 
+
+    expected_cc = get_country_code(destination)
     params: Dict[str, Any] = {
         "engine": "google_hotels",
         "q": destination,
@@ -220,7 +219,7 @@ def search_hotels(
         "check_out_date": check_out,
         "currency": "EUR",
         "hl": "it",
-        "gl": "it",
+        "gl": expected_cc.lower() if expected_cc else "it",
         "adults": adults,
         "property_type": "hotel",
         "sort_by": "lowest_price",
@@ -248,8 +247,6 @@ def search_hotels(
     options = []
     seen_hotels = set()
     for item in data.get("properties") or []:
-        # La stessa struttura può comparire con più offerte: i risultati sono già
-        # ordinati per prezzo, quindi si tiene la prima (la più economica).
         hotel_key = str(item.get("name") or "").strip().casefold()
         if hotel_key and hotel_key in seen_hotels:
             continue
@@ -362,6 +359,24 @@ def search_hotels(
         _searchapi.cache_put(_CACHE, cache_key, result)
         return result
 
+
+    known_countries = [(opt.get("country") or "").upper() for opt in options if opt.get("country")]
+    if expected_cc and known_countries and expected_cc not in known_countries:
+        return {
+            "ok": False,
+            "location_fallback": True,
+            "error": f"Il provider ha restituito hotel fuori da {destination} ({expected_cc}); risultati scartati.",
+            "terminal_for_turn": True,
+            "instruction": "Comunica che non ci sono risultati affidabili; non inventare hotel.",
+            "destination": destination,
+            "check_in_date": check_in,
+            "check_out_date": check_out,
+            "nights": nights,
+            "adults": adults,
+            "options": [],
+            "booking_status": "not_booked",
+        }
+
     best = min(options, key=lambda option: option["price_total_eur"])
     result: Dict[str, Any] = {
         "ok": True,
@@ -410,4 +425,4 @@ def search_hotels(
     result["quote_id"] = f"{signature}-{int(retrieved_at.timestamp())}"
     _searchapi.cache_put(_CACHE, cache_key, result, at=retrieved_at)
     _store_quote(tool_context, result)
-    return result
+    return _searchapi.slim_for_llm(result, "hotel")

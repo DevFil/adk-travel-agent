@@ -4,7 +4,7 @@ from google.adk.agents import Agent
 from google.genai import types
 
 from ..dates import today_iso
-from ..model import get_model
+from ..model import get_model, max_output_tokens
 from ..schemas import DestinationAdvisorInput
 from ..tools.destinations import research_destinations
 from ..tools.explore import explore_destinations
@@ -30,14 +30,14 @@ destination_advisor = Agent(
         "Consulente specialistico per consigliare o valutare le migliori destinazioni di viaggio "
         "in base a periodo, clima reale, budget e interessi dell'utente."
     ),
-    mode="single_turn",  # In ADK single_turn espone l'agente come inline tool (Agent-as-a-Tool)
+    mode="single_turn", 
     model=get_model(),
     instruction=get_destination_advisor_instruction,
     tools=[explore_destinations, research_destinations],
     input_schema=DestinationAdvisorInput,
     generate_content_config=types.GenerateContentConfig(
         temperature=0.2,
-        max_output_tokens=1200,
+        max_output_tokens=max_output_tokens(1200),
     ),
     include_contents="none",
 )

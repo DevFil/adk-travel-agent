@@ -17,7 +17,7 @@ def calculate_trip_budget(
     days = max(1, duration_days)
     nights = max(1, days - 1)
 
-    # Calcolo voci di spesa
+    # clcolo voci di spesa
     total_transport = round(transport_cost_per_person_eur * travelers, 2)
     total_hotel = round(hotel_per_night_eur * nights, 2)
     total_food = round(daily_food_per_person_eur * days * travelers, 2)

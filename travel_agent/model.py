@@ -1,10 +1,30 @@
 import os
+from typing import Optional
+
 from dotenv import load_dotenv
 import google.adk.models.lite_llm as adk_lite_llm
 from google.adk.models.lite_llm import LiteLlm, LiteLLMClient
 import json_repair
 
 load_dotenv()
+
+
+def max_output_tokens(default: int) -> int:
+    """Tetto di output token per `generate_content_config`.
+
+    Default per agente (passato da chi chiama), ma sovrascrivibile con la env
+    `MAX_OUTPUT_TOKENS`. Serve agli endpoint che pretendono
+    `max_completion_tokens > thinking_budget` (es. Qwen cloud/DashScope con
+    thinking: budget 8192 > 4096 di default): basta alzare l'env per la run.
+    """
+    override = (os.getenv("MAX_OUTPUT_TOKENS") or "").strip()
+    if override:
+        try:
+            return int(override)
+        except ValueError:
+            pass
+    return default
+
 
 # Miglioramento resilienza: parser robusto per tool-call JSON con json_repair
 _orig_parse_tool_call = adk_lite_llm._parse_tool_call_arguments
@@ -78,55 +98,99 @@ class ResilientLiteLLMClient(LiteLLMClient):
         return response
 
 
-class NoThinkingClient(ResilientLiteLLMClient):
-    """Client locale (Ollama / PS5) con ragionamento configurabile e retry delle tool call.
+# ---------------------------------------------------------------------------
+# Controllo del reasoning, indipendente da modello e backend.
+#
+# Un unico livello astratto (REASONING_EFFORT = off|low|medium|high|max, oppure
+# non impostato = default del modello) viene tradotto nei parametri che i vari
+# backend OpenAI-compatibili capiscono, così lo stesso agente va su llama.cpp
+# (GPU locale), Ollama o cloud senza codice specifico per l'endpoint:
+#   - `reasoning_effort` top-level: standard OpenAI, letto dagli endpoint cloud e
+#     da Ollama.
+#   - `chat_template_kwargs` (enable_thinking / reasoning_effort): per i modelli il
+#     cui chat template espone il thinking (Granite, Qwen3, ...) serviti da
+#     llama.cpp. È anche l'unico canale che sopravvive ai proxy che rimuovono
+#     `reasoning_effort` top-level.
+# I budget per livello (es. Low=512, Medium=2048 token) vanno imposti lato server
+# (llama.cpp `--reasoning-budget`) o via `max_output_tokens`: il template mappa il
+# livello, non conta i token.
+# ---------------------------------------------------------------------------
 
-    Di default il thinking è disattivato ('none') per Ollama per latenza;
-    per PS5LM / llama.cpp non viene inviato 'reasoning_effort' a meno che
-    non sia esplicitamente impostato `LOCAL_REASONING_EFFORT`.
-    """
+_VALID_EFFORTS = ("off", "low", "medium", "high", "max")
 
-    async def acompletion(self, model, messages, tools=None, **kwargs):
-        effort = os.getenv("LOCAL_REASONING_EFFORT")
-        api_base = os.getenv("OPENAI_API_BASE", "")
-        is_ps5 = "8899" in api_base or "8081" in api_base or "ps5" in model.lower()
+# Tetto DURO di token per il thinking, per livello (come i preset della WebUI di
+# llama-server). Inviato come `reasoning_budget_tokens` nel body: il server forza
+# la fine del blocco di ragionamento raggiunto il budget, anche se il template lo
+# tiene aperto. -1 = illimitato (default del server), quindi non lo inviamo.
+_LOCAL_REASONING_BUDGET = {"low": 512, "medium": 2048, "high": 8192, "max": -1}
 
-        if effort:
-            kwargs["reasoning_effort"] = effort
-            allowed = list(kwargs.get("allowed_openai_params") or [])
-            kwargs["allowed_openai_params"] = [*allowed, "reasoning_effort"]
-        elif not is_ps5:
-            kwargs["reasoning_effort"] = "none"
-            allowed = list(kwargs.get("allowed_openai_params") or [])
-            kwargs["allowed_openai_params"] = [*allowed, "reasoning_effort"]
 
-        return await super().acompletion(model, messages, tools=tools, **kwargs)
+def _reasoning_effort() -> Optional[str]:
+    """Livello di reasoning richiesto, o None per lasciare il default del modello."""
+    val = (os.getenv("REASONING_EFFORT") or "").strip().lower()
+    if not val:
+        # Retrocompatibilità con le vecchie variabili locali.
+        if (os.getenv("LOCAL_ENABLE_THINKING") or "").strip().lower() in ("0", "false", "no", "off"):
+            return "off"
+        val = (os.getenv("LOCAL_REASONING_EFFORT") or "").strip().lower()
+    return val if val in _VALID_EFFORTS else None
+
+
+def _merge_reasoning_kwargs(kwargs: dict, effort: Optional[str], *, is_local: bool) -> dict:
+    """Aggiunge a `kwargs` i parametri di reasoning per il livello e il backend dati."""
+    if effort is None:
+        return kwargs
+
+    extra_body = dict(kwargs.get("extra_body") or {})
+
+    if effort == "off":
+        if is_local:
+            ctk = dict(extra_body.get("chat_template_kwargs") or {})
+            ctk.setdefault("enable_thinking", False)
+            extra_body["chat_template_kwargs"] = ctk
+            extra_body.setdefault("reasoning_budget_tokens", 0)
+        else:
+            extra_body.setdefault("enable_thinking", False)
+    else:
+        allowed = list(kwargs.get("allowed_openai_params") or [])
+        kwargs["reasoning_effort"] = effort
+        kwargs["allowed_openai_params"] = [*allowed, "reasoning_effort"]
+        if is_local:
+            ctk = dict(extra_body.get("chat_template_kwargs") or {})
+            ctk.setdefault("enable_thinking", True)
+            ctk.setdefault("reasoning_effort", effort)
+            extra_body["chat_template_kwargs"] = ctk
+            budget = _LOCAL_REASONING_BUDGET.get(effort, -1)
+            if budget >= 0:
+                extra_body.setdefault("reasoning_budget_tokens", budget)
+
+    if extra_body:
+        kwargs["extra_body"] = extra_body
+    return kwargs
 
 
 def get_model(thinking: bool = True) -> LiteLlm:
-    """Restituisce il modello configurato (Ollama locale o endpoint API cloud compatibile).
+    """Restituisce il modello configurato (locale llama.cpp/Ollama o endpoint cloud).
 
-    `thinking=False` disattiva il ragionamento anche sugli endpoint cloud: serve per
-    compiti di servizio come il riassunto della cronologia, dove il ragionamento
-    moltiplica la latenza (es. 12 s contro 2 s) senza migliorare il risultato.
+    Il reasoning si regola con `REASONING_EFFORT` (off|low|medium|high|max; non
+    impostato = default del modello) ed è tradotto per il backend in uso.
+    `thinking=False` forza off a prescindere: serve ai compiti di servizio come il
+    riassunto della cronologia, dove il ragionamento moltiplica la latenza senza
+    migliorare il risultato.
     """
     model_id = os.getenv("MODEL_ID", "qwen3.5:4b")
     api_base = os.getenv("OPENAI_API_BASE", "")
-
-    # Il parametro reasoning_effort='none' serve solo per Ollama locale.
-    # Su endpoint remoti/cloud (come Alibaba Cloud DashScope/MaaS), 'enable_thinking'
-    # potrebbe essere obbligatorio o restrittivo (generando errore se disattivato).
     is_local = "127.0.0.1" in api_base or "localhost" in api_base or "192.168." in api_base
-    client = NoThinkingClient() if is_local else ResilientLiteLLMClient()
 
-    # Senza timeout un provider bloccato terrebbe ferma la conversazione (e il
-    # benchmark) fino ai 600 s predefiniti di LiteLLM.
+
     timeout = float(os.getenv("LLM_TIMEOUT_SECONDS", "120"))
-    extra = {} if thinking or is_local else {"extra_body": {"enable_thinking": False}}
+
+    effort = _reasoning_effort() if thinking else "off"
+    extra = _merge_reasoning_kwargs({}, effort, is_local=is_local)
 
     return LiteLlm(
         model=f"openai/{model_id}",
-        llm_client=client,
+        llm_client=ResilientLiteLLMClient(),
         timeout=timeout,
         **extra,
     )

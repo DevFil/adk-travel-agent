@@ -13,7 +13,7 @@ from google.adk.agents import Agent
 from google.genai import types
 
 from ..dates import today_iso
-from ..model import get_model
+from ..model import get_model, max_output_tokens
 from ..state import CLIENT_RENDERS_TRIP_DATA
 from ..tools.itinerary import build_itinerary, edit_itinerary_slot, find_places, move_itinerary_activity
 
@@ -25,9 +25,6 @@ _DESCRIPTION = (
 )
 
 
-# ------------------------------------------------------------------------------
-# Contesto dallo stato condiviso
-# ------------------------------------------------------------------------------
 
 def _plan_for_prompt(plan: Any) -> str:
     """Piano corrente in forma compatta: giorni e fasce, senza i dati grezzi della mappa."""
@@ -88,12 +85,12 @@ REGOLE:
 itinerary_planner = Agent(
     name="itinerary_planner",
     description=_DESCRIPTION,
-    mode="chat",  # Sub-agent: riceve la conversazione con transfer_to_agent
+    mode="chat",
     model=get_model(),
     instruction=get_itinerary_planner_instruction,
     tools=[build_itinerary, move_itinerary_activity, edit_itinerary_slot, find_places],
     generate_content_config=types.GenerateContentConfig(
         temperature=0.2,
-        max_output_tokens=4096,
+        max_output_tokens=max_output_tokens(4096),
     ),
 )

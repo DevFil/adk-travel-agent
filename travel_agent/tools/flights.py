@@ -210,6 +210,62 @@ def _store_quote(tool_context: Optional[ToolContext], result: Dict[str, Any]) ->
     tool_context.state["last_flight_quote"] = current
 
 
+def fetch_return_flight(
+    quote: Dict[str, Any],
+    departure_token: str,
+    *,
+    timeout: float = 12.0,
+) -> Optional[Dict[str, Any]]:
+    """Recupera gli orari del volo di RITORNO per l'andata scelta.
+
+    Google Flights (SearchApi) non espone il ritorno nella risposta A/R iniziale:
+    serve una seconda chiamata col `departure_token` dell'opzione selezionata.
+    Si fa una sola volta, alla selezione del volo (non per ogni opzione).
+    Restituisce i campi `return_*` del volo di ritorno più economico abbinato,
+    oppure None se il token manca, la chiave non è configurata o la chiamata fallisce.
+    """
+    if not departure_token or not SEARCHAPI_KEY:
+        return None
+
+    params = {
+        "engine": "google_flights",
+        "departure_id": quote.get("origin"),
+        "arrival_id": quote.get("destination"),
+        "outbound_date": quote.get("departure_date"),
+        "return_date": quote.get("return_date"),
+        "flight_type": "round_trip",
+        "sort_by": "price",
+        "currency": "EUR",
+        "hl": "it",
+        "gl": "it",
+        "adults": int(quote.get("passengers") or 1),
+        "departure_token": departure_token,
+        "api_key": SEARCHAPI_KEY,
+    }
+    data, error = _searchapi.search(params, label="Flights (ritorno)", timeout=timeout)
+    if error or not isinstance(data, dict):
+        return None
+
+    returns: List[Dict] = (data.get("best_flights") or []) + (data.get("other_flights") or [])
+    for item in returns:
+        segs = item.get("flights") or []
+        if not segs:
+            continue
+        dep = segs[0].get("departure_airport", {})
+        arr = segs[-1].get("arrival_airport", {})
+        dur_min = item.get("total_duration", 0)
+        return {
+            "return_airline": segs[0].get("airline", "N/D"),
+            "return_departure_airport": dep.get("id", ""),
+            "return_departure_time": dep.get("time", ""),
+            "return_arrival_airport": arr.get("id", ""),
+            "return_arrival_time": arr.get("time", ""),
+            "return_duration": f"{dur_min // 60}h {dur_min % 60}m" if dur_min else "N/D",
+            "return_stops": len(item.get("layovers", [])),
+        }
+    return None
+
+
 def search_flights(
     origin_city: str,
     destination_city: str,
@@ -258,7 +314,7 @@ def search_flights(
     )
     if fixture is not None:
         _store_quote(tool_context, fixture)
-        return fixture
+        return _searchapi.slim_for_llm(fixture, "flight")
 
     # Risoluzione IATA
     orig = _to_iata(origin_city)
@@ -281,7 +337,7 @@ def search_flights(
     cached = _searchapi.cache_get(_CACHE, cache_key)
     if cached:
         _store_quote(tool_context, cached)
-        return cached
+        return _searchapi.slim_for_llm(cached, "flight")
 
     if not SEARCHAPI_KEY:
         return {
@@ -363,6 +419,10 @@ def search_flights(
             "price_per_person_eur": per_person,
             "price_total_eur": int(total_price),
             "link": flight_link,
+            # Token per recuperare gli orari del RITORNO con una 2ª chiamata, solo
+            # quando l'utente sceglie questo volo (vedi `fetch_return_flight`).
+            # Google Flights non espone il ritorno nella risposta A/R iniziale.
+            "departure_token": item.get("departure_token"),
         })
 
     if not options:
@@ -415,7 +475,7 @@ def search_flights(
     result["quote_id"] = f"{signature}-{int(retrieved_at.timestamp())}"
     _searchapi.cache_put(_CACHE, cache_key, result, at=retrieved_at)
     _store_quote(tool_context, result)
-    return result
+    return _searchapi.slim_for_llm(result, "flight")
 
 
 def search_best_flight(

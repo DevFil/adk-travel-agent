@@ -46,8 +46,7 @@ def flight_search_fixture(
         else departure + timedelta(days=max(1, duration_days - 1))
     )
     total = 180 * passengers
-    # Il caso golden è Roma-Parigi; per le demo le altre città restano coerenti
-    # con la richiesta, senza chiamate di rete.
+
     origin_name = str(origin_city or "Roma").split(",")[0].strip() or "Roma"
     destination_name = str(destination_city or "Parigi").strip() or "Parigi"
     is_golden_origin = origin_name.casefold() in {"roma", "rome", "fco"}
@@ -157,8 +156,6 @@ def hotel_search_fixture(
     }
 
 
-# Attrazioni fisse per gli itinerari di evaluation: i nomi sono generici e validi per
-# qualunque meta, così le rubriche possono verificare spostamenti e sostituzioni.
 _FIXTURE_VISITS = [
     ("Museo Civico", "cultura", "Centro storico", True, 12.0),
     ("Cattedrale Maggiore", "cultura", "Centro storico", True, 5.0),

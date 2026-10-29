@@ -37,8 +37,10 @@ source .venv/bin/activate
 
 # Installazione dipendenze
 pip install --upgrade pip
-pip install -r requirements.txt
+pip install -r requirements-lock.txt
 ```
+
+> **Nota:** `requirements-lock.txt` contiene le versioni esatte verificate (Python 3.10) ed è il modo consigliato per installare. `requirements.txt` elenca solo le dipendenze dirette con i vincoli minimi: usarlo per aggiornare le versioni e poi rigenerare il lock con `pip freeze`.
 
 > **Nota:** Riattivare sempre l'ambiente nei nuovi terminali con `source .venv/bin/activate`.
 
@@ -106,6 +108,19 @@ source .venv/bin/activate
 adk web --host 127.0.0.1 --port 8000 --allow_origins '*' .
 ```
 Apri il browser su: **<http://127.0.0.1:8000>** e seleziona **`travel_agent`**.
+
+#### Telemetria con Arize Phoenix (opzionale)
+Il progetto include solo il client di tracciamento (`arize-phoenix-otel`). Il server Phoenix va avviato a parte, perché il pacchetto `arize-phoenix` ha dipendenze incompatibili con `litellm`:
+```bash
+docker run -p 6006:6006 arizephoenix/phoenix:latest
+```
+In alternativa, senza Docker, in un ambiente virtuale separato:
+```bash
+python3 -m venv ~/.phoenix-venv
+~/.phoenix-venv/bin/pip install arize-phoenix
+~/.phoenix-venv/bin/phoenix serve
+```
+Poi impostare `PHOENIX_ENABLE=true` nel `.env` e aprire **<http://127.0.0.1:6006>**.
 
 ---
 

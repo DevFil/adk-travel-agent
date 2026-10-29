@@ -10,7 +10,7 @@ GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 
-# Mappatura codici meteo WMO standard
+# mappa codici meteo WMO standard
 WEATHER_CODES: Dict[int, str] = {
     0: "Sereno",
     1: "Prevalentemente sereno",
@@ -198,7 +198,6 @@ def get_climate_seasonality(city: str, month: int) -> Dict[str, Any]:
         rainy_days = sum(1 for p in precip if p >= 1.0)
         total_rain_mm = round(sum(precip), 1)
 
-        # Valutazione sintetica del comfort climatico
         climate_tag = "Mite e piacevole"
         if avg_max >= 28:
             climate_tag = "Molto caldo / estivo"

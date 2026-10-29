@@ -7,6 +7,5 @@ json-repair>=0.30.0
 arize-phoenix-otel>=0.17.0
 openinference-instrumentation-google-adk>=0.1.28
 openinference-instrumentation-litellm>=0.1.45
-arize-phoenix>=20.15.0
 airportsdata>=20240101
 pytest>=8.0,<10.0

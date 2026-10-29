@@ -22,8 +22,7 @@ INITIAL_TRIP_STATE: Dict[str, Any] = {
     "status": "DISCOVERY",
 }
 
-# Chiave di sessione con cui un client (web UI, demo) dichiara di mostrare da sé
-# itinerario, voli e hotel: in quel caso il modello non li ripete per intero.
+
 CLIENT_RENDERS_TRIP_DATA = "client_renders_trip_data"
 
 
@@ -218,6 +217,15 @@ def select_trip_options(
             errors.append(f"Opzione {label} {number} inesistente: scegli un numero da 1 a {len(options)}.")
             continue
         option = {key: value for key, value in options[int(number) - 1].items() if value is not None}
+        if kind == "flight":
+            # Il token dell'andata scelta serve solo a recuperare gli orari del
+            # ritorno (una chiamata extra): non va salvato né mostrato all'LLM.
+            departure_token = option.pop("departure_token", None)
+            if departure_token:
+                from .tools.flights import fetch_return_flight
+                return_leg = fetch_return_flight(quote, departure_token)
+                if return_leg:
+                    option.update(return_leg)
         state[state_key] = {
             "selection_status": "selected_not_booked",
             "quote_id": quote.get("quote_id"),

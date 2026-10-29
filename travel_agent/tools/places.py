@@ -13,22 +13,17 @@ load_dotenv()
 
 SEARCHAPI_KEY = os.getenv("SEARCHAPI_KEY", "")
 
-# Cache breve per evitare ricerche duplicate nello stesso turno/sessione
 _CACHE: _searchapi.QuoteCache = {}
 
-# Categorie per il turismo
 CATEGORY_MAPPINGS: Dict[str, str] = {
     "cultura": "musei e monumenti storici",
     "panorami_natura": "parchi giardini e punti panoramici",
     "gastronomia": "migliori ristoranti tipici",
-    # I ristoranti hanno una categoria dedicata: non devono finire tra i luoghi da visitare
     "citta": "principali attrazioni turistiche e monumenti",
     "all": "principali attrazioni turistiche",
 }
 
-# Categorie di ricerca tra cui sceglie il modello (valori ammessi nello schema dei tool).
 PlaceCategory = Literal["cultura", "panorami_natura", "gastronomia", "citta"]
-# Categorie assegnate alle attrazioni trovate
 AttractionCategory = Literal["cultura", "panorami_natura", "monumenti_e_scorci", "gastronomia"]
 
 
@@ -133,7 +128,6 @@ def search_attractions(city: str, categories: Optional[List[str]] = None) -> Dic
 
     selected = list(dict.fromkeys(categories or []))
 
-    # Determina le ricerche da effettuare su Google Maps
     queries: List[Tuple[str, Optional[str]]] = []
     if selected == ["gastronomia"]:
         queries.append((f"migliori ristoranti tipici a {city}", "gastronomia"))
@@ -145,7 +139,6 @@ def search_attractions(city: str, categories: Optional[List[str]] = None) -> Dic
     elif selected == ["panorami_natura"]:
         queries.append((f"parchi e punti panoramici a {city}", "panorami_natura"))
     else:
-        # Default / citta / categorie multiple: ricerca attrazioni principali + selezione dining
         queries.append((f"principali attrazioni turistiche a {city}", None))
         queries.append((f"migliori ristoranti tipici a {city}", "gastronomia"))
 
@@ -221,7 +214,6 @@ def search_attractions(city: str, categories: Optional[List[str]] = None) -> Dic
     ]
 
     if visit_places:
-        # Fino a 14 attrazioni diurne e 7 ristoranti per la sera
         final_attractions = visit_places[:14] + dining_places[:7]
     else:
         final_attractions = dining_places[:7]

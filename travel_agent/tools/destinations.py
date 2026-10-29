@@ -52,7 +52,7 @@ def research_destinations(
         budget_per_person_eur: Budget per persona.
     """
     trip = (tool_context.state.get("trip") or {}) if tool_context is not None else {}
-    # I vincoli espliciti persistiti prevalgono sugli argomenti ricostruiti dal modello.
+    #  i vincoli espliciti persistiti vincono sugli argomenti ricostruiti dal modello
     period = trip.get("start_date") or period
     duration_days = trip.get("duration_days") or duration_days
     passengers = max(1, int(trip.get("travelers_count") or passengers or 1))
@@ -138,8 +138,6 @@ def research_destinations(
                 "why": f"Clima {str(climate.get('climate_category') or 'non disponibile').lower()} nel periodo scelto.",
                 "climate": climate_text,
                 "flight": flight_text,
-                # Solo le quotazioni di search_flights: la stima di Explore non è
-                # un volo selezionabile e va verificata dopo la scelta della meta.
                 "flight_quote": (
                     flight
                     if flight.get("ok") and isinstance(price, (int, float)) and not estimate
@@ -182,7 +180,5 @@ def research_destinations(
         "warnings": warnings,
     }
     if tool_context is not None:
-        # Dati strutturati per la UI e per il prompt del coordinatore; il confronto
-        # testuale restituito al coordinatore lo scrive l'advisor.
         tool_context.state["destination_advice"] = advice
     return advice

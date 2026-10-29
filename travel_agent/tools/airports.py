@@ -8,7 +8,6 @@ import airportsdata
 
 from .weather import _geocode_city
 
-# Database globale IATA (7800+ aeroporti mondiali)
 _AIRPORTS_IATA = airportsdata.load("IATA")
 
 
@@ -59,8 +58,7 @@ def get_nearby_airports(iata_codes: str, radius_km: float = 140.0, max_count: in
                 score -= 20
             ranked.append((code, score))
 
-    # Le origini esplicite vengono sempre conservate. Gli aeroporti aggiuntivi
-    # riempiono soltanto i posti rimanenti.
+
     result = list(seeds)
     for code, _ in sorted(ranked, key=lambda item: item[1]):
         if code not in result:
@@ -134,3 +132,23 @@ def _to_iata(city: str) -> Optional[str]:
             if code and code not in resolved:
                 resolved.append(code)
     return ",".join(resolved) or None
+
+
+def get_country_code(place: str) -> Optional[str]:
+    """Codice paese ISO2 maiuscolo della località (o None). Usa il DB IATA per i
+    codici aeroporto e il geocoding (con cache) per i nomi di città. Serve a
+    disambiguare le ricerche testuali: 'Barcelona' va geolocalizzata in Spagna, non
+    in Italia solo perché l'utente parte da lì."""
+    s = str(place or "").strip()
+    if not s:
+        return None
+    up = s.upper()
+    if up in _AIRPORTS_IATA:
+        return (_AIRPORTS_IATA[up].get("country") or "").upper() or None
+    try:
+        geo = _geocode_city(s)
+    except Exception:
+        return None
+    if geo:
+        return (geo.get("country_code") or "").upper() or None
+    return None

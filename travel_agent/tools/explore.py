@@ -18,7 +18,7 @@ from .evaluation_fixtures import explore_fixture
 from .flights import SEARCHAPI_KEY, get_searchapi_account_usage, searchapi_preflight_error
 
 _CACHE: _searchapi.QuoteCache = {}
-# Le mete arrivano ordinate per popolarità: le prime bastano al confronto e limitano il contesto.
+
 MAX_DESTINATIONS = 40
 EXPLORE_STATE_KEY = "explored_destinations"
 
@@ -51,7 +51,6 @@ def _explore_from(origin_airport: str, time_period: str, area: Optional[str]) ->
         "currency": "EUR",
         "hl": "it",
         "gl": "IT",
-        # Prezzo per una persona: il volo esatto per tutti i viaggiatori si cerca dopo la scelta.
         "adults": 1,
         "api_key": SEARCHAPI_KEY,
     }
@@ -109,16 +108,16 @@ def explore_destinations(
         result = fixture
     else:
         if not SEARCHAPI_KEY:
+
+            
             return _searchapi.missing_key_error("SEARCHAPI_KEY", "voli")
         blocker = searchapi_preflight_error(get_searchapi_account_usage())
         if blocker:
             return blocker
-        # Travel Explore accetta un solo aeroporto di partenza: una ricerca per aeroporto.
         airports = list(dict.fromkeys(code for code in map(_airport_code, departure_airports) if code))
         if not airports:
             return {"ok": False, "error": f"Nessun aeroporto trovato per le partenze {departure_airports}."}
 
-        # Ricerche in parallelo: ognuna richiede 10-25 secondi al provider.
         with ThreadPoolExecutor(max_workers=len(airports)) as pool:
             results = list(pool.map(lambda airport: _explore_from(airport, time_period, area), airports))
         cheapest: Dict[str, Dict[str, Any]] = {}

@@ -13,6 +13,32 @@ CACHE_TTL_SECONDS = 15 * 60
 
 QuoteCache = Dict[str, Tuple[datetime, Dict[str, Any]]]
 
+# Campi delle opzioni utili solo a UI/selezione (URL, immagini, token, GPS): non
+# servono al ragionamento del modello e gonfiano il contesto (prefill). Vengono
+# tolti SOLO dalla copia inviata all'LLM; lo stato e la cache restano completi.
+_LLM_OPTION_DROP = {
+    "flight": ("airline_logo", "link", "departure_token"),
+    "hotel": ("link", "image", "property_token", "latitude", "longitude", "offer_source"),
+}
+_LLM_MAX_OPTIONS = {"flight": 3, "hotel": 3}
+
+
+def slim_for_llm(result: Dict[str, Any], kind: str) -> Dict[str, Any]:
+    """Copia alleggerita del risultato per l'LLM: rimuove i campi solo-UI dalle
+    opzioni e ne limita il numero. Non muta `result` (usato da stato e cache)."""
+    if not isinstance(result, dict) or not result.get("options"):
+        return result
+    drop = _LLM_OPTION_DROP.get(kind, ())
+    limit = _LLM_MAX_OPTIONS.get(kind)
+    options = result["options"]
+    if limit:
+        options = options[:limit]
+    slim_options = [
+        {key: value for key, value in option.items() if key not in drop}
+        for option in options
+    ]
+    return {**result, "options": slim_options}
+
 
 def provider_http_error(response: Any) -> str:
     """Mantiene il messaggio del provider senza esporre credenziali."""
