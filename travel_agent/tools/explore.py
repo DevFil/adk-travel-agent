@@ -6,13 +6,13 @@ sceglie le candidate tra mete reali invece di proporle a memoria.
 """
 
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any, Dict, List, Optional
 
 from google.adk.tools import ToolContext
 
 from . import _searchapi
-from ..dates import parse_iso_date
+from ..dates import parse_iso_date, today
 from .airports import _AIRPORTS_IATA, _to_iata
 from .evaluation_fixtures import explore_fixture
 from .flights import SEARCHAPI_KEY, get_searchapi_account_usage, searchapi_preflight_error
@@ -97,7 +97,7 @@ def explore_destinations(
     start = parse_iso_date(period)
     if start is None:
         return {"ok": False, "error": f"Data di partenza '{period}' non valida: usa il formato YYYY-MM-DD."}
-    if start < datetime.now().date():
+    if start < today():
         return {"ok": False, "error": f"La data di partenza {start.isoformat()} è nel passato."}
     end = start + timedelta(days=max(1, int(duration_days or 1) - 1))
     time_period = f"{start.isoformat()}..{end.isoformat()}"

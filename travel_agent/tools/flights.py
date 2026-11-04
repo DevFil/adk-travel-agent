@@ -10,7 +10,7 @@ import httpx
 from dotenv import load_dotenv
 from google.adk.tools import ToolContext
 
-from ..dates import parse_iso_date
+from ..dates import parse_iso_date, today
 from . import _searchapi
 from .airports import _to_iata, get_nearby_airports
 from .evaluation_fixtures import flight_search_fixture, searchapi_usage_fixture
@@ -271,20 +271,22 @@ def search_flights(
     destination_city: str,
     departure_date: Optional[str] = None,
     return_date: Optional[str] = None,
-    passengers: int = 1,
+    passengers: Optional[int] = None,
     include_nearby_airports: bool = False,
     duration_days: Optional[int] = None,
     tool_context: Optional[ToolContext] = None,
 ) -> Dict[str, Any]:
     """Cerca voli A/R. Date YYYY-MM-DD; più origini separate da virgola (es. 'Bologna, Milano').
 
+    passengers: se omesso, i viaggiatori del viaggio salvato.
     include_nearby_airports=True se l'utente accetta aeroporti vicini alla partenza.
     """
-    passengers = max(1, int(passengers))
-
     trip = {}
     if tool_context is not None:
         trip = tool_context.state.get("trip") or {}
+    if passengers is None:
+        passengers = trip.get("travelers_count") or 1
+    passengers = max(1, int(passengers))
     source_period = trip.get("start_date") or departure_date
     if duration_days is None:
         duration_days = trip.get("duration_days")
@@ -294,7 +296,7 @@ def search_flights(
     dep_date = parse_iso_date(source_period)
     if dep_date is None:
         return {"ok": False, "error": f"Data di andata '{source_period}' non valida: usa il formato YYYY-MM-DD."}
-    if dep_date < datetime.now().date():
+    if dep_date < today():
         return {"ok": False, "error": f"La data di andata {dep_date.isoformat()} è nel passato."}
     ret_date = parse_iso_date(return_date)
     if return_date and ret_date is None:

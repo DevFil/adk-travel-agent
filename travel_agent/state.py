@@ -111,6 +111,9 @@ def update_trip_details(
 
     if start_date is not None and parse_iso_date(start_date) is None:
         return {"ok": False, "error": f"start_date '{start_date}' non valida: usa il formato YYYY-MM-DD."}
+    for name, value in (("origins", origins), ("interests", interests)):
+        if isinstance(value, str):
+            return {"ok": False, "error": f"{name} deve essere una lista JSON di stringhe, es. [\"Verona\"], non una stringa."}
 
     trip = get_trip_state(tool_context)
     updated: Dict[str, Any] = {}

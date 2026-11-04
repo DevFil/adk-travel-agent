@@ -1,9 +1,9 @@
 import asyncio
 import json
-from google.adk.runners import InMemoryRunner
 from google.genai import types
 
 from travel_agent import app, setup_telemetry, root_agent
+from travel_agent.app import BackgroundCompactionRunner
 from travel_agent.state import CLIENT_RENDERS_TRIP_DATA
 
 # Assicura che la telemetria Phoenix sia inizializzata
@@ -12,7 +12,7 @@ setup_telemetry()
 
 
 async def main() -> None:
-    runner = InMemoryRunner(app=app)
+    runner = BackgroundCompactionRunner(app=app)
     session_id = "terminal_session"
     user_id = "filippo"
 

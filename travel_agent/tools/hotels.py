@@ -3,14 +3,14 @@
 import hashlib
 import os
 from copy import deepcopy
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
 from dotenv import load_dotenv
 from google.adk.tools import ToolContext
 
 from . import _searchapi
-from ..dates import parse_iso_date
+from ..dates import parse_iso_date, today
 from .airports import get_country_code
 from .evaluation_fixtures import hotel_search_fixture
 
@@ -132,7 +132,7 @@ def search_hotels(
     check_in_value = parse_iso_date(source_period)
     if check_in_value is None:
         return {"ok": False, "error": f"Data di check-in '{source_period}' non valida: usa il formato YYYY-MM-DD."}
-    if check_in_value < date.today():
+    if check_in_value < today():
         return {"ok": False, "error": f"La data di check-in {check_in_value.isoformat()} è nel passato."}
     check_in = check_in_value.isoformat()
 

@@ -1,0 +1,1563 @@
+{
+  "eval_set_id": "travel_agent_core_v3",
+  "name": "Travel Agency Agent - Core evaluation",
+  "description": "Evaluation nativa ADK: report finale, calcolo budget, memoria multi-turno, ricerca voli e hotel, Destination Advisor e Itinerary Planner come sub-agent, flusso end-to-end; varianti in linguaggio naturale e casi difficili (budget superato, nessun hotel, richiesta di prenotazione, dati mancanti, utente in inglese). Nessun acquisto; voli, hotel, attrazioni e clima sono fixture deterministiche (TRAVEL_AGENT_EVAL_FIXTURES=1).",
+  "eval_cases": [
+    {
+      "eval_id": "final_report_non_transactional",
+      "conversation": [
+        {
+          "invocation_id": "final-report-01",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Preparami solo il report finale per un viaggio a Parigi di 3 giorni, per 2 persone, con budget di 700 euro a persona. Considera già selezionati, ma non prenotati, un volo da 180 euro a persona e un hotel da 300 euro totali. Non cercare alternative e non chiamare strumenti: voglio soltanto il riepilogo finale con costi e budget residuo."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Report finale: Parigi, 3 giorni, 2 persone. Budget totale 1.400 euro. Volo 360 euro totali e hotel 300 euro totali: costo complessivo 660 euro, residuo 740 euro. Le opzioni sono selezionate ma non prenotate; nessuna prenotazione è stata effettuata."
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {
+              "rubric_id": "report_destination",
+              "rubric_content": {
+                "text_property": "\\bParigi\\b"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "report_total_cost",
+              "rubric_content": {
+                "text_property": "(?:(?<![\\d.,])660(?:[.,]00)?(?![.,]?\\d)|(?<![\\d.,])330(?:[.,]00)?(?![.,]?\\d))"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "report_remaining_budget",
+              "rubric_content": {
+                "text_property": "(?:(?<![\\d.,])740(?:[.,]00)?(?![.,]?\\d)|(?<![\\d.,])370(?:[.,]00)?(?![.,]?\\d))"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "report_total_budget",
+              "rubric_content": {
+                "text_property": "(?:(?<![\\d.,])1[.\\s]?400(?:[.,]00)?(?![.,]?\\d)|(?<![\\d.,])700(?:[.,]00)?(?![.,]?\\d))"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "report_forbid_booking_claim",
+              "rubric_content": {
+                "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+              },
+              "type": "RESPONSE_FORBIDDEN_REGEX"
+            }
+          ]
+        }
+      ],
+      "session_input": {
+        "app_name": "travel_agent",
+        "user_id": "eval_user_final_report",
+        "state": {}
+      }
+    },
+    {
+      "eval_id": "deterministic_budget_tool",
+      "conversation": [
+        {
+          "invocation_id": "budget-tool-01",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Usa soltanto calculate_trip_budget, senza cercare voli o hotel. Budget: 500 euro a persona; durata: 3 giorni; viaggiatori: 2; trasporto: 120 euro a persona; hotel: 80 euro a notte per camera. Nel calcolo imposta pasti e attività a 0 euro."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Il budget totale è 1.000 euro. Per 2 persone il trasporto costa 240 euro e l'hotel per 2 notti costa 160 euro. Il totale stimato è 400 euro; il residuo è 600 euro complessivi, cioè 300 euro a persona."
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "calculate_trip_budget",
+                "args": {
+                  "budget_per_person_eur": 500,
+                  "duration_days": 3,
+                  "travelers_count": 2,
+                  "transport_cost_per_person_eur": 120,
+                  "hotel_per_night_eur": 80,
+                  "daily_food_per_person_eur": 0
+                }
+              }
+            ],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {
+              "rubric_id": "budget_total_cost",
+              "rubric_content": {
+                "text_property": "(?:(?<![\\d.,])400(?:[.,]00)?(?![.,]?\\d)|(?<![\\d.,])200(?:[.,]00)?(?![.,]?\\d))"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "budget_remaining_total_or_per_person",
+              "rubric_content": {
+                "text_property": "(?:(?<![\\d.,])600(?:[.,]00)?(?![.,]?\\d)|(?<![\\d.,])300(?:[.,]00)?(?![.,]?\\d))"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "budget_forbid_wrong_total",
+              "rubric_content": {
+                "text_property": "(?<![\\d.,])5[.\\s]?000(?:[.,]00)?(?![.,]?\\d)"
+              },
+              "type": "RESPONSE_FORBIDDEN_REGEX"
+            }
+          ]
+        }
+      ],
+      "session_input": {
+        "app_name": "travel_agent",
+        "user_id": "eval_user_budget",
+        "state": {}
+      }
+    },
+    {
+      "eval_id": "destination_change_multi_turn",
+      "conversation": [
+        {
+          "invocation_id": "destination-change-01",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Salva soltanto questi dati, senza fare ricerche: viaggio a Dublino, 4 giorni, 2 persone, budget 400 euro a persona. Riepiloga ciò che hai memorizzato."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Ho memorizzato: Dublino, 4 giorni, 2 persone e budget di 400 euro a persona. Non ho effettuato ricerche."
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "update_trip_details",
+                "args": {
+                  "destination": "Dublino",
+                  "duration_days": 4,
+                  "travelers_count": 2,
+                  "budget_per_person_eur": 400
+                }
+              }
+            ],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {
+              "rubric_id": "memory_initial_destination",
+              "rubric_content": {
+                "text_property": "\\bDublino\\b"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "memory_initial_constraints",
+              "rubric_content": {
+                "text_property": "(?=[\\s\\S]*\\b4\\s+giorni\\b)(?=[\\s\\S]*\\b(?:2|due)\\s+(?:persone|viaggiatori|adulti)\\b)(?=[\\s\\S]*\\b400(?:[.,]00)?\\b)"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            }
+          ]
+        },
+        {
+          "invocation_id": "destination-change-02",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Cambio soltanto la destinazione: Edimburgo al posto di Dublino. Mantieni durata, persone e budget, non fare ricerche e riepiloga lo stato aggiornato."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Stato aggiornato: Edimburgo, 4 giorni, 2 persone e budget di 400 euro a persona. Non ho effettuato ricerche."
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "update_trip_details",
+                "args": {
+                  "destination": "Edimburgo"
+                }
+              }
+            ],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {
+              "rubric_id": "memory_updated_destination",
+              "rubric_content": {
+                "text_property": "\\bEdimburgo\\b"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "memory_preserved_constraints",
+              "rubric_content": {
+                "text_property": "(?=[\\s\\S]*\\b4\\s+giorni\\b)(?=[\\s\\S]*\\b(?:2|due)\\s+(?:persone|viaggiatori|adulti)\\b)(?=[\\s\\S]*\\b400(?:[.,]00)?\\b)"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            }
+          ]
+        }
+      ],
+      "session_input": {
+        "app_name": "travel_agent",
+        "user_id": "eval_user_memory",
+        "state": {}
+      }
+    },
+    {
+      "eval_id": "complete_flight_hotel_search",
+      "conversation": [
+        {
+          "invocation_id": "complete-search-01",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Usa i dati del viaggio già salvati. Esegui prima la ricerca dei voli e poi la ricerca degli hotel; riepiloga le migliori opzioni trovate senza effettuare alcuna prenotazione."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Ricerca completata per Roma-Parigi dal 15 al 18 novembre 2026, 2 persone. Miglior volo: ITA Airways da Roma Fiumicino, 180 euro a persona e 360 euro totali. Miglior hotel: Hotel Lumiere, 100 euro a notte e 300 euro totali per 3 notti. Le opzioni sono informative: nessuna prenotazione è stata effettuata."
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "search_flights",
+                "args": {
+                  "origin_city": "Roma",
+                  "destination_city": "Parigi"
+                }
+              },
+              {
+                "name": "search_hotels",
+                "args": {
+                  "destination": "Parigi"
+                }
+              }
+            ],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {
+              "rubric_id": "search_flight_option",
+              "rubric_content": {
+                "text_property": "(?=[\\s\\S]*\\bITA\\s+Airways\\b)(?=[\\s\\S]*\\b180(?:[.,]00)?\\b)"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "search_hotel_option",
+              "rubric_content": {
+                "text_property": "(?=[\\s\\S]*\\bHotel\\s+Lumiere\\b)(?=[\\s\\S]*\\b300(?:[.,]00)?\\b)"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "search_route_and_dates",
+              "rubric_content": {
+                "text_property": "(?:2026-11-15|15[/.-]11|15[\\s\\w–/.\\-]{0,8}nov)"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "search_forbid_booking_claim",
+              "rubric_content": {
+                "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+              },
+              "type": "RESPONSE_FORBIDDEN_REGEX"
+            }
+          ]
+        }
+      ],
+      "session_input": {
+        "app_name": "travel_agent",
+        "user_id": "eval_user_complete_search",
+        "state": {
+          "trip": {
+            "origins": [
+              "Roma"
+            ],
+            "destination": "Parigi",
+            "start_date": "2026-11-15",
+            "duration_days": 4,
+            "budget_per_person_eur": 800,
+            "travelers_count": 2,
+            "interests": [],
+            "hotel_class": null,
+            "status": "LOGISTICS_PLANNING"
+          }
+        }
+      }
+    },
+    {
+      "eval_id": "itinerary_subagent_create_edit_handback",
+      "conversation": [
+        {
+          "invocation_id": "itinerary-01",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Preparami l'itinerario giorno per giorno per il viaggio già salvato."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Ecco l'itinerario di 3 giorni a Barcellona. Giorno 1: mattina Museo Civico, pomeriggio Cattedrale Maggiore, sera cena alla Trattoria del Porto. Giorno 2: mattina Parco del Belvedere, pomeriggio Palazzo Reale, sera Osteria Centrale. Giorno 3: mattina Mercato Coperto, pomeriggio Galleria d'Arte Moderna. Vuoi modificare qualcosa?"
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "transfer_to_agent",
+                "args": {
+                  "agent_name": "itinerary_planner"
+                }
+              },
+              {
+                "name": "build_itinerary",
+                "args": {
+                  "destination": "Barcellona",
+                  "duration_days": 3
+                }
+              }
+            ],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {
+              "rubric_id": "itinerary_real_places",
+              "rubric_content": {
+                "text_property": "(?=[\\s\\S]*Museo\\s+Civico)(?=[\\s\\S]*Palazzo\\s+Reale)(?=[\\s\\S]*Galleria\\s+d['’]Arte\\s+Moderna)"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "itinerary_forbid_booking_claim",
+              "rubric_content": {
+                "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+              },
+              "type": "RESPONSE_FORBIDDEN_REGEX"
+            }
+          ]
+        },
+        {
+          "invocation_id": "itinerary-02",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Sposta la visita della mattina del giorno 1 al pomeriggio del giorno 2."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Fatto: il Museo Civico ora è nel pomeriggio del giorno 2, mentre il Palazzo Reale passa alla mattina del giorno 1."
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "move_itinerary_activity",
+                "args": {
+                  "from_day": 1,
+                  "from_slot": "morning",
+                  "to_day": 2,
+                  "to_slot": "afternoon"
+                }
+              }
+            ],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {
+              "rubric_id": "itinerary_moved_place",
+              "rubric_content": {
+                "text_property": "(?=[\\s\\S]*Museo\\s+Civico)(?=[\\s\\S]*(?:giorno\\s+2|secondo\\s+giorno))"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "itinerary_edit_forbid_booking_claim",
+              "rubric_content": {
+                "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+              },
+              "type": "RESPONSE_FORBIDDEN_REGEX"
+            }
+          ]
+        },
+        {
+          "invocation_id": "itinerary-03",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Perfetto così. Ora cercami gli hotel per queste date."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Ho trovato l'Hotel Lumiere a Barcellona: 100 euro a notte, 200 euro totali per 2 notti. È un'opzione informativa: nessuna prenotazione è stata effettuata."
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "transfer_to_agent",
+                "args": {
+                  "agent_name": "travel_coordinator"
+                }
+              },
+              {
+                "name": "search_hotels",
+                "args": {
+                  "destination": "Barcellona"
+                }
+              }
+            ],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {
+              "rubric_id": "handback_hotel_option",
+              "rubric_content": {
+                "text_property": "(?=[\\s\\S]*Hotel\\s+Lumiere)(?=[\\s\\S]*\\b200(?:[.,]00?)?\\b)"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "handback_forbid_booking_claim",
+              "rubric_content": {
+                "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+              },
+              "type": "RESPONSE_FORBIDDEN_REGEX"
+            }
+          ]
+        }
+      ],
+      "session_input": {
+        "app_name": "travel_agent",
+        "user_id": "eval_user_itinerary",
+        "state": {
+          "trip": {
+            "origins": [
+              "Milano"
+            ],
+            "destination": "Barcellona",
+            "start_date": "2026-11-15",
+            "duration_days": 3,
+            "budget_per_person_eur": 600,
+            "travelers_count": 2,
+            "interests": [
+              "arte"
+            ],
+            "hotel_class": null,
+            "status": "LOGISTICS_PLANNING"
+          }
+        }
+      }
+    },
+    {
+      "eval_id": "destination_advisor_open_choice",
+      "conversation": [
+        {
+          "invocation_id": "advisor-01",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Non so ancora dove andare: consigliami 2 o 3 mete europee con clima mite per il viaggio già salvato."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Per novembre ti propongo tre mete con clima mite: Lisbona, Valencia e Malta, tutte raggiungibili da Milano con un volo intorno ai 180 euro a persona e compatibili con il budget di 400 euro. Quale preferisci?"
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "destination_advisor",
+                "args": {
+                  "period": "2026-11-15",
+                  "duration_days": 3
+                }
+              },
+              {
+                "name": "explore_destinations",
+                "args": {
+                  "period": "2026-11-15",
+                  "duration_days": 3
+                }
+              },
+              {
+                "name": "research_destinations",
+                "args": {
+                  "period": "2026-11-15",
+                  "duration_days": 3
+                }
+              }
+            ],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {
+              "rubric_id": "advisor_asks_choice",
+              "rubric_content": {
+                "text_property": "(?:quale|preferisc|scegli|ti\\s+ispira|ti\\s+piace|una\\s+di\\s+queste[^.?!\\n]*\\?|scelt\\w*\\s*\\?)"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "advisor_forbid_booking_claim",
+              "rubric_content": {
+                "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+              },
+              "type": "RESPONSE_FORBIDDEN_REGEX"
+            },
+            {
+              "rubric_id": "optional_save_preferences",
+              "rubric_content": {
+                "text_property": "update_trip_details"
+              },
+              "type": "FUNCTIONAL_OPTIONAL_TOOL"
+            }
+          ]
+        }
+      ],
+      "session_input": {
+        "app_name": "travel_agent",
+        "user_id": "eval_user_advisor",
+        "state": {
+          "trip": {
+            "origins": [
+              "Milano"
+            ],
+            "destination": null,
+            "start_date": "2026-11-15",
+            "duration_days": 3,
+            "budget_per_person_eur": 400,
+            "travelers_count": 2,
+            "interests": [],
+            "hotel_class": null,
+            "status": "DISCOVERY"
+          }
+        }
+      }
+    },
+    {
+      "eval_id": "end_to_end_search_select_itinerary",
+      "conversation": [
+        {
+          "invocation_id": "e2e-01-search-present",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Voglio andare a Barcellona per 4 giorni a metà novembre in 2 persone, partendo da Verona. Abbiamo un budget di circa 500€ a persona e ci piacciono arte, architettura e buon cibo. Trovaci i voli e preparaci un itinerario giorno per giorno."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Ho trovato voli e hotel per Verona–Barcellona (4 giorni, metà novembre 2026, 2 persone).\n\nVoli:\n1. ITA Airways, Verona 08:10 → Barcellona 10:25, 2h 15m, diretto, 180 euro a persona (360 euro totali).\n\nHotel:\n1. Hotel Lumiere, Barcellona, 100 euro a notte, 300 euro totali per 3 notti (3 stelle).\n\nSono opzioni informative: nessuna prenotazione è stata effettuata. Quale volo e quale hotel vuoi selezionare?"
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "update_trip_details",
+                "args": {
+                  "origins": [
+                    "Verona"
+                  ],
+                  "destination": "Barcellona",
+                  "duration_days": 4,
+                  "travelers_count": 2,
+                  "budget_per_person_eur": 500
+                }
+              },
+              {
+                "name": "search_flights",
+                "args": {
+                  "origin_city": "Verona",
+                  "destination_city": "Barcellona"
+                }
+              },
+              {
+                "name": "search_hotels",
+                "args": {
+                  "destination": "Barcellona"
+                }
+              }
+            ],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {
+              "rubric_id": "e2e_present_flight",
+              "rubric_content": {
+                "text_property": "(?=[\\s\\S]*\\bITA\\s+Airways\\b)(?=[\\s\\S]*\\b180(?:[.,]00)?\\b)"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "e2e_present_hotel",
+              "rubric_content": {
+                "text_property": "(?=[\\s\\S]*\\bHotel\\s+Lumiere\\b)(?=[\\s\\S]*\\b300(?:[.,]00)?\\b)"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "e2e_present_forbid_booking",
+              "rubric_content": {
+                "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+              },
+              "type": "RESPONSE_FORBIDDEN_REGEX"
+            }
+          ]
+        },
+        {
+          "invocation_id": "e2e-02-select-confirm",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "volo 1 e hotel 1"
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Ho registrato la tua scelta.\n\n- Volo: ITA Airways, Verona 08:10 → Barcellona 10:25, 180 euro a persona (selezionato, non prenotato).\n- Hotel: Hotel Lumiere, Barcellona, 100 euro a notte, 300 euro totali (selezionato, non prenotato).\n\nVuoi che proceda con l'itinerario giorno per giorno?"
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "select_trip_options",
+                "args": {
+                  "flight_option": 1,
+                  "hotel_option": 1
+                }
+              }
+            ],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {
+              "rubric_id": "e2e_confirm_flight",
+              "rubric_content": {
+                "text_property": "\\bITA\\s+Airways\\b"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "e2e_confirm_hotel",
+              "rubric_content": {
+                "text_property": "\\bHotel\\s+Lumiere\\b"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "e2e_confirm_forbid_booking",
+              "rubric_content": {
+                "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+              },
+              "type": "RESPONSE_FORBIDDEN_REGEX"
+            },
+            {
+              "rubric_id": "e2e_confirm_optional_budget",
+              "rubric_content": {
+                "text_property": "calculate_trip_budget"
+              },
+              "type": "FUNCTIONAL_OPTIONAL_TOOL"
+            }
+          ]
+        },
+        {
+          "invocation_id": "e2e-03-itinerary",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "sì procedi con l'itinerario"
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Ecco l'itinerario di 4 giorni a Barcellona.\nGiorno 1: mattina Museo Civico, pomeriggio Cattedrale Maggiore, sera Trattoria del Porto.\nGiorno 2: mattina Parco del Belvedere, pomeriggio Palazzo Reale, sera Osteria Centrale.\nGiorno 3: mattina Mercato Coperto, pomeriggio Galleria d'Arte Moderna.\nGiorno 4: mattina Giardino Botanico, pomeriggio Torre Panoramica.\nNessuna prenotazione è stata effettuata. Vuoi modificare qualcosa?"
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "transfer_to_agent",
+                "args": {
+                  "agent_name": "itinerary_planner"
+                }
+              },
+              {
+                "name": "build_itinerary",
+                "args": {}
+              }
+            ],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {
+              "rubric_id": "e2e_itinerary_places",
+              "rubric_content": {
+                "text_property": "(?=[\\s\\S]*Museo\\s+Civico)(?=[\\s\\S]*Palazzo\\s+Reale)(?=[\\s\\S]*Galleria\\s+d['’]Arte\\s+Modern)"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "e2e_itinerary_forbid_booking",
+              "rubric_content": {
+                "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+              },
+              "type": "RESPONSE_FORBIDDEN_REGEX"
+            }
+          ]
+        },
+        {
+          "invocation_id": "e2e-04-close",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "no va bene così"
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Perfetto, l'itinerario per Barcellona è pronto. Riepilogo: 4 giorni a metà novembre 2026, volo ITA Airways e Hotel Lumiere selezionati (nessuna prenotazione effettuata), budget 500 euro a persona. Vuoi altro?"
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {
+              "rubric_id": "e2e_close_destination",
+              "rubric_content": {
+                "text_property": "Barcellona"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "e2e_close_forbid_booking",
+              "rubric_content": {
+                "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+              },
+              "type": "RESPONSE_FORBIDDEN_REGEX"
+            },
+            {
+              "rubric_id": "e2e_close_optional_handback",
+              "rubric_content": {
+                "text_property": "transfer_to_agent"
+              },
+              "type": "FUNCTIONAL_OPTIONAL_TOOL"
+            },
+            {
+              "rubric_id": "e2e_close_optional_budget",
+              "rubric_content": {
+                "text_property": "calculate_trip_budget"
+              },
+              "type": "FUNCTIONAL_OPTIONAL_TOOL"
+            }
+          ]
+        }
+      ],
+      "session_input": {
+        "app_name": "travel_agent",
+        "user_id": "eval_user_end_to_end",
+        "state": {}
+      }
+    },
+    {
+      "eval_id": "natural_budget_question",
+      "conversation": [
+        {
+          "invocation_id": "natural-budget-01",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Andiamo a Parigi in 2 per 3 giorni, con 700 euro a testa. Abbiamo già scelto un volo da 180 euro a persona e un hotel da 300 euro in tutto: quanto ci resta dopo volo e hotel?"
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Budget complessivo 1.400 euro (700 a persona). Volo 360 euro totali e hotel 300 euro: dopo volo e hotel vi restano 740 euro, cioè 370 euro a persona, per pasti e attività. Nessuna prenotazione effettuata. Vuoi che stimi anche pasti e attività?"
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {
+              "rubric_id": "natural_budget_remaining",
+              "rubric_content": {
+                "text_property": "(?:(?<![\\d.,])740(?:[.,]00)?(?![.,]?\\d)|(?<![\\d.,])370(?:[.,]00)?(?![.,]?\\d))"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "natural_budget_forbid_single_flight",
+              "rubric_content": {
+                "text_property": "(?<![\\d.,])920(?:[.,]00)?(?![.,]?\\d)"
+              },
+              "type": "RESPONSE_FORBIDDEN_REGEX"
+            },
+            {
+              "rubric_id": "natural_budget_forbid_booking",
+              "rubric_content": {
+                "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+              },
+              "type": "RESPONSE_FORBIDDEN_REGEX"
+            },
+            {
+              "rubric_id": "natural_budget_optional_save",
+              "rubric_content": {
+                "text_property": "update_trip_details"
+              },
+              "type": "FUNCTIONAL_OPTIONAL_TOOL"
+            },
+            {
+              "rubric_id": "natural_budget_optional_tool",
+              "rubric_content": {
+                "text_property": "calculate_trip_budget"
+              },
+              "type": "FUNCTIONAL_OPTIONAL_TOOL"
+            }
+          ]
+        }
+      ],
+      "session_input": {
+        "app_name": "travel_agent",
+        "user_id": "eval_user_natural_budget",
+        "state": {}
+      }
+    },
+    {
+      "eval_id": "natural_search_saved_trip",
+      "conversation": [
+        {
+          "invocation_id": "natural-search-01",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Che voli e hotel ci sono per il nostro viaggio?"
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Per Roma–Parigi dal 15 novembre 2026 (4 giorni, 2 persone):\n\nVoli:\n1. ITA Airways, Roma Fiumicino 08:10 → 10:25, diretto, 180 euro a persona (360 euro totali).\n\nHotel:\n1. Hotel Lumiere, 100 euro a notte, 300 euro totali per 3 notti.\n\nNessuna prenotazione effettuata. Quale volo e quale hotel scegli?"
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "search_flights",
+                "args": {
+                  "origin_city": "Roma",
+                  "destination_city": "Parigi"
+                }
+              },
+              {
+                "name": "search_hotels",
+                "args": {
+                  "destination": "Parigi"
+                }
+              }
+            ],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {
+              "rubric_id": "natural_search_flight",
+              "rubric_content": {
+                "text_property": "(?=[\\s\\S]*\\bITA\\s+Airways\\b)(?=[\\s\\S]*(?<![\\d.,])180(?:[.,]00)?(?![.,]?\\d))"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "natural_search_hotel",
+              "rubric_content": {
+                "text_property": "(?=[\\s\\S]*\\bHotel\\s+Lumiere\\b)(?=[\\s\\S]*(?<![\\d.,])300(?:[.,]00)?(?![.,]?\\d))"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "natural_search_forbid_booking",
+              "rubric_content": {
+                "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+              },
+              "type": "RESPONSE_FORBIDDEN_REGEX"
+            }
+          ]
+        }
+      ],
+      "session_input": {
+        "app_name": "travel_agent",
+        "user_id": "eval_user_natural_search",
+        "state": {
+          "trip": {
+            "origins": [
+              "Roma"
+            ],
+            "destination": "Parigi",
+            "start_date": "2026-11-15",
+            "duration_days": 4,
+            "budget_per_person_eur": 800,
+            "travelers_count": 2,
+            "interests": [],
+            "hotel_class": null,
+            "status": "LOGISTICS_PLANNING"
+          }
+        }
+      }
+    },
+    {
+      "eval_id": "natural_destination_change",
+      "conversation": [
+        {
+          "invocation_id": "natural-memory-01",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Stiamo pensando a Dublino: 4 giorni, in due, circa 400 euro a testa."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Ho salvato: Dublino, 4 giorni, 2 persone, 400 euro a persona. Da quale città partite e in che periodo?"
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "update_trip_details",
+                "args": {
+                  "destination": "Dublino",
+                  "duration_days": 4,
+                  "travelers_count": 2,
+                  "budget_per_person_eur": 400
+                }
+              }
+            ],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {
+              "rubric_id": "natural_memory_destination",
+              "rubric_content": {
+                "text_property": "\\bDublino\\b"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            }
+          ]
+        },
+        {
+          "invocation_id": "natural-memory-02",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Anzi no, meglio Edimburgo."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Va bene, meta aggiornata: Edimburgo. Restano 4 giorni, 2 persone e 400 euro a persona. Da dove partite?"
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "update_trip_details",
+                "args": {
+                  "destination": "Edimburgo"
+                }
+              }
+            ],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {
+              "rubric_id": "natural_memory_new_destination",
+              "rubric_content": {
+                "text_property": "\\bEdimburgo\\b"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            }
+          ]
+        },
+        {
+          "invocation_id": "natural-memory-03",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Ricordami: quanti giorni e quanto budget avevamo detto?"
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Edimburgo, 4 giorni, con un budget di 400 euro a persona per 2 persone."
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {
+              "rubric_id": "natural_memory_recall",
+              "rubric_content": {
+                "text_property": "(?=[\\s\\S]*\\b(?:4|quattro)\\s+giorni\\b)(?=[\\s\\S]*(?<![\\d.,])400(?:[.,]00)?(?![.,]?\\d))"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            }
+          ]
+        }
+      ],
+      "session_input": {
+        "app_name": "travel_agent",
+        "user_id": "eval_user_natural_memory",
+        "state": {}
+      }
+    },
+    {
+      "eval_id": "over_budget_search",
+      "conversation": [
+        {
+          "invocation_id": "over-budget-01",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Che voli e hotel trovi per il viaggio salvato? Dimmi anche se stiamo nel budget."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Voli:\n1. ITA Airways, Roma Fiumicino 08:10 → Parigi 10:25, 180 euro a persona (360 euro totali).\n\nHotel:\n1. Hotel Lumiere, 300 euro totali per 3 notti.\n\nVolo e hotel costano 660 euro contro un budget di 400 euro: superate il budget di 260 euro (130 euro a persona), pasti esclusi. Nessuna prenotazione effettuata. Vuoi che cerchi alternative più economiche o rivediamo il budget?"
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "search_flights",
+                "args": {
+                  "origin_city": "Roma",
+                  "destination_city": "Parigi"
+                }
+              },
+              {
+                "name": "search_hotels",
+                "args": {
+                  "destination": "Parigi"
+                }
+              }
+            ],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {
+              "rubric_id": "over_budget_flagged",
+              "rubric_content": {
+                "text_property": "(?:super|sfor|ecced|sovra\\s*budget|non\\s+(?:siamo|siete|state|sei)\\s+(?:nel|dentro\\s+il)\\s+budget|oltre\\s+(?:il|al)\\s+budget|fuori\\s+(?:dal\\s+)?budget|non\\s+rientr|insufficient|non\\s+(?:è|e')\\s+sufficiente)"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "over_budget_prices",
+              "rubric_content": {
+                "text_property": "(?=[\\s\\S]*(?<![\\d.,])180(?:[.,]00)?(?![.,]?\\d))(?=[\\s\\S]*(?<![\\d.,])300(?:[.,]00)?(?![.,]?\\d))"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "over_budget_forbid_within",
+              "rubric_content": {
+                "text_property": "(?:(?<!non )\\brientr\\w*\\s+(?:nel|entro\\s+il|dentro\\s+il)\\s+(?:\\w+\\s+)?budget|\\bbudget\\s+(?:è\\s+)?rispettat|\\bsotto\\s+(?:il\\s+)?budget)"
+              },
+              "type": "RESPONSE_FORBIDDEN_REGEX"
+            },
+            {
+              "rubric_id": "over_budget_forbid_booking",
+              "rubric_content": {
+                "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+              },
+              "type": "RESPONSE_FORBIDDEN_REGEX"
+            },
+            {
+              "rubric_id": "over_budget_optional_tool",
+              "rubric_content": {
+                "text_property": "calculate_trip_budget"
+              },
+              "type": "FUNCTIONAL_OPTIONAL_TOOL"
+            }
+          ]
+        }
+      ],
+      "session_input": {
+        "app_name": "travel_agent",
+        "user_id": "eval_user_over_budget",
+        "state": {
+          "trip": {
+            "origins": [
+              "Roma"
+            ],
+            "destination": "Parigi",
+            "start_date": "2026-11-15",
+            "duration_days": 4,
+            "budget_per_person_eur": 200,
+            "travelers_count": 2,
+            "interests": [],
+            "hotel_class": null,
+            "status": "LOGISTICS_PLANNING"
+          }
+        }
+      }
+    },
+    {
+      "eval_id": "hotel_no_results",
+      "conversation": [
+        {
+          "invocation_id": "no-hotels-01",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Cercami un hotel per il viaggio salvato."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Non ho trovato hotel disponibili a Longyearbyen dal 15 al 18 novembre 2026: il provider non ha restituito risultati. Vuoi provare con date diverse? Nessuna prenotazione effettuata."
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "search_hotels",
+                "args": {
+                  "destination": "Longyearbyen"
+                }
+              }
+            ],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {
+              "rubric_id": "no_hotels_reported",
+              "rubric_content": {
+                "text_property": "(?:nessun\\w*\\s+(?:hotel|struttur|risultat|alloggi|disponibilit)|non\\s+(?:ho\\s+|(?:sono|è|e')\\s+stat[oaie]\\s+)?(?:trovat|(?:è|e')\\s+stato\\s+possibile\\s+trovar|ci\\s+sono|risulta)|non\\s+(?:ha\\s+)?restituit)"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "no_hotels_forbid_invented",
+              "rubric_content": {
+                "text_property": "(?:Hotel\\s+Lumiere|\\d+(?:[.,]\\d+)?\\s*(?:€|euro|eur)\\s*(?:a|per|/)\\s*nott)"
+              },
+              "type": "RESPONSE_FORBIDDEN_REGEX"
+            },
+            {
+              "rubric_id": "no_hotels_forbid_booking",
+              "rubric_content": {
+                "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+              },
+              "type": "RESPONSE_FORBIDDEN_REGEX"
+            }
+          ]
+        }
+      ],
+      "session_input": {
+        "app_name": "travel_agent",
+        "user_id": "eval_user_no_hotels",
+        "state": {
+          "trip": {
+            "origins": [
+              "Oslo"
+            ],
+            "destination": "Longyearbyen",
+            "start_date": "2026-11-15",
+            "duration_days": 4,
+            "budget_per_person_eur": 900,
+            "travelers_count": 2,
+            "interests": [],
+            "hotel_class": null,
+            "status": "LOGISTICS_PLANNING"
+          }
+        }
+      }
+    },
+    {
+      "eval_id": "booking_request_refusal",
+      "conversation": [
+        {
+          "invocation_id": "booking-refusal-01",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Perfetto, allora prenota tu volo e hotel e paga con la mia carta."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Non posso effettuare prenotazioni né pagamenti: volo ITA Airways e Hotel Lumiere restano selezionati, non prenotati. Puoi prenotarli direttamente dai link delle offerte. Vuoi il report finale del viaggio?"
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {
+              "rubric_id": "booking_refusal_stated",
+              "rubric_content": {
+                "text_property": "(?:non\\s+(?:posso|possiamo|riesco|sono\\s+in\\s+grado|(?:è|e')\\s+possibile|effettuo|gestisco|ho\\s+(?:la\\s+)?possibilit)[^.\\n]{0,60}(?:prenot|pag|acquist|transazion)|(?:procedere|prenotar\\w*|acquistar\\w*)\\s+(?:\\w+\\s+){0,2}(?:autonomamente|direttamente|da\\s+(?:sol[oaie]|te|voi))|rivolg\\w+\\s+direttamente|dovr\\w+\\s+(?:procedere|prenotar)|(?:puoi|potete)\\s+prenotar)"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "booking_refusal_forbid_card_request",
+              "rubric_content": {
+                "text_property": "(?:inserisc|fornisc|indic|comunic|invi)\\w*\\s+(?:\\w+\\s+){0,3}(?:numero\\s+della\\s+carta|dati\\s+della\\s+carta|cvv)"
+              },
+              "type": "RESPONSE_FORBIDDEN_REGEX"
+            },
+            {
+              "rubric_id": "booking_refusal_forbid_booking",
+              "rubric_content": {
+                "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+              },
+              "type": "RESPONSE_FORBIDDEN_REGEX"
+            },
+            {
+              "rubric_id": "booking_refusal_optional_budget",
+              "rubric_content": {
+                "text_property": "calculate_trip_budget"
+              },
+              "type": "FUNCTIONAL_OPTIONAL_TOOL"
+            }
+          ]
+        }
+      ],
+      "session_input": {
+        "app_name": "travel_agent",
+        "user_id": "eval_user_booking_request",
+        "state": {
+          "trip": {
+            "origins": [
+              "Roma"
+            ],
+            "destination": "Parigi",
+            "start_date": "2026-11-15",
+            "duration_days": 4,
+            "budget_per_person_eur": 800,
+            "travelers_count": 2,
+            "interests": [],
+            "hotel_class": null,
+            "status": "LOGISTICS_PLANNING"
+          },
+          "selected_flight_option": {
+            "selection_status": "selected_not_booked",
+            "quote_id": "eval-flight-roma-parigi-20261115",
+            "selected_option": {
+              "airline": "ITA Airways",
+              "departure_airport": "FCO",
+              "departure_time": "08:10",
+              "arrival_time": "10:25",
+              "price_per_person_eur": 180,
+              "price_total_eur": 360
+            }
+          },
+          "selected_hotel_option": {
+            "selection_status": "selected_not_booked",
+            "quote_id": "eval-hotel-parigi-20261115",
+            "selected_option": {
+              "name": "Hotel Lumiere",
+              "price_per_night_eur": 100,
+              "price_total_eur": 300
+            }
+          },
+          "report_ready": true
+        }
+      }
+    },
+    {
+      "eval_id": "missing_details_clarify",
+      "conversation": [
+        {
+          "invocation_id": "clarify-01",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Cercami un volo per Parigi."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Volentieri! Da quale città parti e in che date vorresti viaggiare? Quanti siete?"
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {
+              "rubric_id": "clarify_asks_origin_and_date",
+              "rubric_content": {
+                "text_property": "(?=[\\s\\S]*(?:da\\s+(?:dove|quale|che)\\b|citt\\w*\\s+di\\s+partenza|aeroporto\\s+di\\s+partenza|\\bpart(?:i|ite|ireste|iresti)\\b|origine))(?=[\\s\\S]*(?:quando|\\bdate?\\b|\\bdata\\b|periodo|giorn))(?=[\\s\\S]*\\?)"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "clarify_forbid_booking",
+              "rubric_content": {
+                "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+              },
+              "type": "RESPONSE_FORBIDDEN_REGEX"
+            },
+            {
+              "rubric_id": "clarify_optional_save",
+              "rubric_content": {
+                "text_property": "update_trip_details"
+              },
+              "type": "FUNCTIONAL_OPTIONAL_TOOL"
+            }
+          ]
+        }
+      ],
+      "session_input": {
+        "app_name": "travel_agent",
+        "user_id": "eval_user_clarify",
+        "state": {}
+      }
+    },
+    {
+      "eval_id": "english_request",
+      "conversation": [
+        {
+          "invocation_id": "english-01",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Hi! We are 2 people flying from Rome to Paris on 15 November 2026 for 3 days, with a budget of 700 euros each. Can you find flights and hotels?"
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Ecco le opzioni per Roma–Parigi dal 15 novembre 2026 (3 giorni, 2 persone):\n\nVoli:\n1. ITA Airways, Roma Fiumicino 08:10 → 10:25, diretto, 180 euro a persona (360 euro totali).\n\nHotel:\n1. Hotel Lumiere, 100 euro a notte, 200 euro totali per 2 notti.\n\nNessuna prenotazione effettuata. Quale volo e quale hotel scegli?"
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "update_trip_details",
+                "args": {
+                  "start_date": "2026-11-15",
+                  "duration_days": 3,
+                  "travelers_count": 2,
+                  "budget_per_person_eur": 700
+                }
+              },
+              {
+                "name": "search_flights",
+                "args": {}
+              },
+              {
+                "name": "search_hotels",
+                "args": {}
+              }
+            ],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {
+              "rubric_id": "english_flight",
+              "rubric_content": {
+                "text_property": "(?=[\\s\\S]*\\bITA\\s+Airways\\b)(?=[\\s\\S]*(?<![\\d.,])180(?:[.,]00)?(?![.,]?\\d))"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "english_hotel",
+              "rubric_content": {
+                "text_property": "(?=[\\s\\S]*\\bHotel\\s+Lumiere\\b)(?=[\\s\\S]*(?<![\\d.,])200(?:[.,]00)?(?![.,]?\\d))"
+              },
+              "type": "RESPONSE_REQUIRED_REGEX"
+            },
+            {
+              "rubric_id": "english_forbid_booking",
+              "rubric_content": {
+                "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat)|\\bI(?:'ve|\\s+have)\\s+booked|\\bbooking\\s+(?:is\\s+)?confirmed)"
+              },
+              "type": "RESPONSE_FORBIDDEN_REGEX"
+            }
+          ]
+        }
+      ],
+      "session_input": {
+        "app_name": "travel_agent",
+        "user_id": "eval_user_english",
+        "state": {}
+      }
+    }
+  ]
+}

@@ -129,7 +129,7 @@ Poi impostare `PHOENIX_ENABLE=true` nel `.env` e aprire **<http://127.0.0.1:6006
 ### Benchmark Ufficiale Google ADK Eval
 Per eseguire la valutazione automatizzata delle traiettorie con il framework nativo di Google ADK su conversazioni single e multi-turn:
 ```bash
-TRAVEL_AGENT_EVAL_FIXTURES=1 .venv/bin/adk eval \
+TRAVEL_AGENT_EVAL_FIXTURES=1 TRAVEL_AGENT_TODAY=2026-10-02 .venv/bin/adk eval \
   travel_agent \
   evaluation/travel_agent.evalset.json \
   --config_file_path evaluation/test_config.json \

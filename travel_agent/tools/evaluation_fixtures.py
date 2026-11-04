@@ -96,6 +96,10 @@ def flight_search_fixture(
     }
 
 
+# Mete per cui la fixture simula un provider senza hotel disponibili.
+_NO_HOTEL_DESTINATIONS = {"longyearbyen"}
+
+
 def hotel_search_fixture(
     *,
     destination: str,
@@ -115,6 +119,23 @@ def hotel_search_fixture(
         else check_in + timedelta(days=max(1, duration_days - 1))
     )
     nights = (check_out - check_in).days
+    if destination.strip().casefold() in _NO_HOTEL_DESTINATIONS:
+        # Stessa risposta del tool reale quando il provider non restituisce hotel.
+        return {
+            "ok": False,
+            "fixture": True,
+            "error_code": "no_hotel_results",
+            "error": "Il provider non ha restituito hotel con prezzi analizzabili per i criteri richiesti.",
+            "terminal_for_turn": True,
+            "instruction": "Non riprovare con filtri diversi nello stesso turno; comunica l'assenza di risultati.",
+            "destination": destination,
+            "check_in_date": check_in.isoformat(),
+            "check_out_date": check_out.isoformat(),
+            "nights": nights,
+            "adults": adults,
+            "options": [],
+            "booking_status": "not_booked",
+        }
     total = 100 * nights
     option = {
         "name": "Hotel Lumiere",

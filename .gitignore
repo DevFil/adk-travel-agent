@@ -59,5 +59,18 @@ tests/
 scripts/
 web_app.py
 presentazione/
-evaluation/
 .env
+
+# Evaluation: su GitHub solo EvalSet, configurazione, metriche e report testuale;
+# script di esecuzione, endpoint/chiavi, report LaTeX/PDF, note e risultati grezzi restano locali
+evaluation/models.json
+evaluation/build_benchmark_pdf.py
+evaluation/overnight_update.sh
+evaluation/OPTIMIZATION_LOG.md
+evaluation/README_LOCALE.md
+evaluation/run_matrix.py
+evaluation/generate_report.py
+evaluation/merge_case_result.py
+evaluation/models.example.json
+evaluation/results/*
+!evaluation/results/MODEL_COMPARISON_REPORT.md

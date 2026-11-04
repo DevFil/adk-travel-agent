@@ -1,0 +1,29 @@
+{
+  "criteria": {
+    "tool_trajectory_avg_score": {
+      "threshold": 1.0,
+      "match_type": "EXACT"
+    },
+    "response_match_score": 0.2,
+    "deterministic_response_requirements": {
+      "threshold": 1.0
+    },
+    "functional_tool_trajectory": {
+      "threshold": 1.0
+    }
+  },
+  "custom_metrics": {
+    "deterministic_response_requirements": {
+      "code_config": {
+        "name": "evaluation.metrics.deterministic_response_requirements"
+      },
+      "description": "Verifica con regex i fatti obbligatori e le affermazioni vietate definite nell'EvalSet."
+    },
+    "functional_tool_trajectory": {
+      "code_config": {
+        "name": "evaluation.metrics.functional_tool_trajectory"
+      },
+      "description": "Sequenza esatta dei tool eseguiti e argomenti attesi (sottoinsieme normalizzato); date e durata le ricavano i tool dallo stato e non rientrano nella traiettoria."
+    }
+  }
+}
