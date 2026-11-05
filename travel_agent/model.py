@@ -1,10 +1,13 @@
 import os
-from typing import Optional
+from types import UnionType
+from typing import Any, Optional, Union, get_args, get_origin, get_type_hints
 
 from dotenv import load_dotenv
 import google.adk.models.lite_llm as adk_lite_llm
 from google.adk.models.lite_llm import LiteLlm, LiteLLMClient
+from google.adk.tools.function_tool import FunctionTool
 import json_repair
+import pydantic
 
 load_dotenv()
 
@@ -39,6 +42,42 @@ def _robust_parse_tool_call_arguments(arguments):
             raise
 
 adk_lite_llm._parse_tool_call_arguments = _robust_parse_tool_call_arguments
+
+
+# Alcuni modelli emettono gli argomenti delle tool call come stringhe ("350",
+# "[\"Bologna\"]"): ADK li passa così come sono e il tool riceve "350" dove la
+# firma dichiara un numero. Si convertono nel tipo dichiarato; se la conversione
+# fallisce resta il valore originale e decide il tool.
+_orig_preprocess_args = FunctionTool._preprocess_args
+
+
+def _declared_type(annotation):
+    """Tipo dichiarato senza Optional; None se assente o unione ambigua."""
+    if get_origin(annotation) in (Union, UnionType):
+        non_none = [arg for arg in get_args(annotation) if arg is not type(None)]
+        return non_none[0] if len(non_none) == 1 else None
+    return annotation
+
+
+def _coerce_string_args(self, args):
+    converted = _orig_preprocess_args(self, args)
+    try:
+        hints = get_type_hints(self.func)
+    except Exception:
+        return converted
+    for name, value in converted.items():
+        target = _declared_type(hints.get(name))
+        if not isinstance(value, str) or target in (None, str, Any):
+            continue
+        try:
+            raw = json_repair.loads(value) if (get_origin(target) or target) in (list, dict) else value
+            converted[name] = pydantic.TypeAdapter(target).validate_python(raw)
+        except Exception:
+            pass
+    return converted
+
+
+FunctionTool._preprocess_args = _coerce_string_args
 
 # Default a Ollama locale GPU (porta 11435) se non specificato
 os.environ.setdefault("OPENAI_API_BASE", "http://127.0.0.1:11435/v1")
