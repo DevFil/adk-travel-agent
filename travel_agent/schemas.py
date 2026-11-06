@@ -59,7 +59,6 @@ class ItineraryDay(BaseModel):
 class ItineraryPlan(BaseModel):
     destination: str
     days: List[ItineraryDay]
-    activity_cost_eur_per_person: Optional[float] = None
     meals_eur_per_person_per_day: Optional[float] = None
     notes: List[str] = Field(default_factory=list)
 

@@ -178,51 +178,41 @@ def hotel_search_fixture(
 
 
 _FIXTURE_VISITS = [
-    ("Museo Civico", "cultura", "Centro storico", True, 12.0),
-    ("Cattedrale Maggiore", "cultura", "Centro storico", True, 5.0),
-    ("Parco del Belvedere", "panorami_natura", "Collina", False, 0.0),
-    ("Palazzo Reale", "cultura", "Quartiere Reale", True, 15.0),
-    ("Mercato Coperto", "monumenti_e_scorci", "Quartiere del Porto", False, 0.0),
-    ("Galleria d'Arte Moderna", "cultura", "Quartiere delle Arti", True, 10.0),
-    ("Giardino Botanico", "panorami_natura", "Collina", False, 4.0),
-    ("Torre Panoramica", "monumenti_e_scorci", "Centro storico", False, 8.0),
+    ("Museo Civico", "Museo", "Centro storico"),
+    ("Cattedrale Maggiore", "Cattedrale", "Centro storico"),
+    ("Parco del Belvedere", "Parco", "Collina"),
+    ("Palazzo Reale", "Palazzo", "Quartiere Reale"),
+    ("Mercato Coperto", "Mercato", "Quartiere del Porto"),
+    ("Galleria d'Arte Moderna", "Galleria d'arte", "Quartiere delle Arti"),
+    ("Giardino Botanico", "Giardino botanico", "Collina"),
+    ("Torre Panoramica", "Punto panoramico", "Centro storico"),
 ]
 _FIXTURE_DINING = [
-    ("Trattoria del Porto", "Quartiere del Porto"),
-    ("Osteria Centrale", "Centro storico"),
+    ("Trattoria del Porto", "Trattoria", "Quartiere del Porto"),
+    ("Osteria Centrale", "Osteria", "Centro storico"),
 ]
 
 
-def attractions_fixture(city: str, categories: Optional[list] = None) -> Optional[Dict[str, Any]]:
+def places_fixture(city: str, dining: Optional[bool] = None) -> Optional[Dict[str, Any]]:
+    """Stessi luoghi per ogni modello, qualunque query scriva: visite, ristoranti o entrambi."""
     if not evaluation_fixtures_enabled():
         return None
-    del categories  # stessi luoghi per ogni modello, qualunque categoria richieda
-    attractions = [
+    rows = {True: _FIXTURE_DINING, False: _FIXTURE_VISITS}.get(dining, _FIXTURE_VISITS + _FIXTURE_DINING)
+    places = [
         {
             "name": name,
-            "category": category,
+            "type": place_type,
             "neighborhood": area,
-            "is_indoor": indoor,
-            "approx_ticket_eur": ticket,
-            "recommended_duration_hours": 2.0,
+            "address": None,
+            "rating": None,
+            "reviews": None,
+            "price": None,
             "lat": None,
             "lon": None,
         }
-        for name, category, area, indoor, ticket in _FIXTURE_VISITS
-    ] + [
-        {
-            "name": name,
-            "category": "gastronomia",
-            "neighborhood": area,
-            "is_indoor": True,
-            "approx_ticket_eur": 0.0,
-            "recommended_duration_hours": 1.5,
-            "lat": None,
-            "lon": None,
-        }
-        for name, area in _FIXTURE_DINING
+        for name, place_type, area in rows
     ]
-    return {"ok": True, "fixture": True, "city": city, "country": "N/D", "attractions": attractions}
+    return {"ok": True, "fixture": True, "city": city, "country": "N/D", "places": places}
 
 
 def climate_fixture(city: str, month: int) -> Optional[Dict[str, Any]]:

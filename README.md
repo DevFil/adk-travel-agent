@@ -147,8 +147,8 @@ Tutte le interazioni esterne sono centralizzate per garantire massima manutenibi
 | :--- | :--- | :--- | :--- |
 | **Voli** | Google Flights (SearchApi) | `search_flights` | Ricerca voli A/R con filtri budget, scali, orari e date flessibili |
 | **Hotel** | Google Hotels (SearchApi) | `search_hotels` | Quotazioni per camera e soggiorno, stelle e cancellazione gratuita |
-| **POI & Monumenti** | Google Maps (SearchApi) | `search_attractions` | Musei, monumenti storici, parchi con coordinate GPS e ticket stima |
-| **Ristoranti** | Google Maps (SearchApi) | `search_attractions` | Selezione di ristoranti tipici abbinati alle tappe serali dell'itinerario |
+| **POI & Monumenti** | Google Maps (SearchApi) | `search_places` | Luoghi reali cercati con la query scritta dal modello in base agli interessi (tipo Google, rating, coordinate GPS) |
+| **Ristoranti** | Google Maps (SearchApi) | `search_places` | Selezione di ristoranti tipici abbinati alle tappe serali dell'itinerario |
 | **Mete Popolari** | Google Travel Explore (SearchApi) | `explore_destinations` | Destinazioni raggiungibili con volo più economico nel periodo scelto |
 | **Meteo & Clima** | Open-Meteo (Open API) | `get_climate_seasonality` | Previsioni meteo e medie climatiche stagionali (senza API key) |
 | **Telemetria** | Arize Phoenix / OTel | `setup_telemetry` | Tracciamento delle chiamate LLM, token e latenze (opzionale) |

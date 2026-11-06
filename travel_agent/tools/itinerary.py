@@ -1,11 +1,12 @@
 """Costruzione aggregata e limitata di un itinerario."""
 
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from google.adk.tools import ToolContext
 
 from ..dates import parse_iso_date
-from .places import AttractionCategory, PlaceCategory, search_attractions
+from .places import search_places
 from .weather import get_climate_seasonality
 
 Slot = Literal["morning", "afternoon", "evening"]
@@ -15,23 +16,24 @@ def build_itinerary(
     destination: str,
     period: Optional[str],
     duration_days: int,
+    sights_query: str,
+    dining_query: Optional[str] = None,
     interests: Optional[List[str]] = None,
-    categories: Optional[List[PlaceCategory]] = None,
-    avoid_categories: Optional[List[AttractionCategory]] = None,
     budget_per_person_eur: Optional[float] = None,
     travelers_count: int = 1,
     requested_changes: Optional[str] = None,
     tool_context: Optional[ToolContext] = None,
 ) -> Dict[str, Any]:
-    """Crea e salva un itinerario usando una ricerca POI e una ricerca climatica.
+    """Crea e salva un itinerario usando le ricerche di luoghi su Google Maps e una ricerca climatica.
 
     Args:
         destination: Città del viaggio.
         period: Data di partenza YYYY-MM-DD.
         duration_days: Numero di giorni dell'itinerario.
+        sights_query: Cosa cercare su Google Maps per le visite di mattina e pomeriggio, scritto
+            in base agli interessi e a ciò che l'utente vuole evitare (es. "musei e monumenti storici").
+        dining_query: Che ristoranti cercare per le cene (es. "trattorie tipiche"); vuoto = nessuna cena specifica.
         interests: Interessi dell'utente, da ricordare nel viaggio.
-        categories: Tipi di luoghi da cercare, scelti in base agli interessi; vuoto = tutti.
-        avoid_categories: Tipi di attrazione da escludere (es. ["cultura"] per evitare i musei).
         requested_changes: Richieste dell'utente da annotare nel piano.
     """
     del budget_per_person_eur, travelers_count
@@ -40,9 +42,18 @@ def build_itinerary(
     days_count = max(1, min(int(duration_days), 14))
     interests = [str(value).strip() for value in (interests or []) if str(value).strip()]
 
-    places = search_attractions(city=destination, categories=list(categories or []))
-    if not places.get("ok"):
-        return places
+    # Il ruolo di un luogo (visita o cena) viene dalla ricerca che lo ha trovato, non da una classificazione.
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        sights_future = executor.submit(search_places, city=destination, query=sights_query, dining=False)
+        dining_future = (
+            executor.submit(search_places, city=destination, query=dining_query, dining=True)
+            if dining_query and str(dining_query).strip()
+            else None
+        )
+        sights = sights_future.result()
+        dining = dining_future.result() if dining_future is not None else {}
+    if not sights.get("ok"):
+        return sights
 
     start = parse_iso_date(period)
     climate = (
@@ -50,35 +61,15 @@ def build_itinerary(
         if start is not None
         else {"ok": False, "error": "Data di partenza assente o non in formato YYYY-MM-DD"}
     )
-    attractions = places.get("attractions") or []
-    if avoid_categories:
-        kept = [attraction for attraction in attractions if attraction.get("category") not in avoid_categories]
-        if kept:
-            attractions = kept
-    dining_options = [
-        attraction
-        for attraction in attractions
-        if attraction.get("category") == "gastronomia"
-    ]
-    visit_attractions = [
-        attraction
-        for attraction in attractions
-        if attraction.get("category") != "gastronomia"
-    ]
+    visit_attractions = sights.get("places") or []
+    dining_options = (dining.get("places") or []) if dining.get("ok") else []
     if not visit_attractions:
-        return {"ok": False, "error": f"Nessuna attrazione trovata a {destination}"}
+        return {"ok": False, "error": f"Nessun luogo trovato a {destination} per \"{sights_query}\""}
 
     days = []
-    selected_names = set()
-    activity_cost = 0.0
     for day_number in range(1, days_count + 1):
         morning = visit_attractions[((day_number - 1) * 2) % len(visit_attractions)]
         afternoon = visit_attractions[((day_number - 1) * 2 + 1) % len(visit_attractions)]
-        for attraction in (morning, afternoon):
-            if attraction["name"] not in selected_names:
-                selected_names.add(attraction["name"])
-                activity_cost += float(attraction.get("approx_ticket_eur") or 0)
-
         neighborhood = (
             morning.get("neighborhood") or afternoon.get("neighborhood") or "centro"
         )
@@ -118,12 +109,11 @@ def build_itinerary(
     notes.append("Stima parziale: alloggio e trasporti locali non inclusi.")
 
     plan = {
-        "destination": places.get("city") or destination,
+        "destination": sights.get("city") or destination,
         "days": days,
-        "activity_cost_eur_per_person": round(activity_cost, 2),
         "meals_eur_per_person_per_day": 35.0,
         "notes": notes,
-        "attractions": attractions,
+        "attractions": visit_attractions + dining_options,
     }
     if tool_context is not None:
         # Durata e interessi del piano diventano i vincoli del viaggio (es. "facciamo 5 giorni").
@@ -233,26 +223,26 @@ def move_itinerary_activity(
     }
 
 
-def find_places(category: PlaceCategory, tool_context: Optional[ToolContext] = None) -> Dict[str, Any]:
+def find_places(query: str, tool_context: Optional[ToolContext] = None) -> Dict[str, Any]:
     """Cerca luoghi reali nella meta del viaggio, per proporre alternative all'utente.
 
     Args:
-        category: Tipo di luogo da cercare.
+        query: Cosa cercare su Google Maps, es. "musei di arte contemporanea" o "ristoranti di pesce".
     """
     state = tool_context.state if tool_context is not None else {}
     destination = (state.get("trip") or {}).get("destination") or (state.get("itinerary_plan") or {}).get("destination")
     if not destination:
         return {"ok": False, "error": "Destinazione non ancora definita."}
-    places = search_attractions(city=destination, categories=[category])
+    places = search_places(city=destination, query=query)
     if not places.get("ok"):
         return places
     results = [
         {
             "name": item.get("name"),
-            "category": item.get("category"),
+            "type": item.get("type"),
             "neighborhood": item.get("neighborhood"),
-            "approx_ticket_eur": item.get("approx_ticket_eur"),
+            "rating": item.get("rating"),
         }
-        for item in (places.get("attractions") or [])[:10]
+        for item in (places.get("places") or [])[:10]
     ]
-    return {"ok": True, "destination": destination, "category": category, "places": results}
+    return {"ok": True, "destination": destination, "query": query, "places": results}

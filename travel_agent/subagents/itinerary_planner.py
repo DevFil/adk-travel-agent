@@ -72,9 +72,9 @@ ITINERARIO ATTUALE:
 LUOGHI REALI GIÀ TROVATI: {_known_places(plan)}
 
 REGOLE:
-1. Se l'itinerario non esiste, o l'utente vuole rifarlo da capo o cambiare durata e interessi generali, chiama `build_itinerary` una sola volta: traduci le preferenze in `categories` (cosa cercare) e `avoid_categories` (cosa escludere).
+1. Se l'itinerario non esiste, o l'utente vuole rifarlo da capo o cambiare durata e interessi generali, chiama `build_itinerary` una sola volta: scrivi in `sights_query` cosa cercare per le visite, tenendo conto degli interessi e di ciò che l'utente vuole evitare, e in `dining_query` che tipo di ristoranti cercare per le cene.
 2. Per modifiche puntuali usa il piano salvato, senza rigenerarlo: `move_itinerary_activity` per spostare o scambiare due attività, `edit_itinerary_slot` per sostituire o aggiungere un'attività in una fascia (morning, afternoon, evening).
-3. Se servono luoghi nuovi, scegli tra i luoghi già trovati oppure usa `find_places`; non inventare nomi di luoghi. Attività generiche (es. "pomeriggio libero per lo shopping") sono ammesse.
+3. Se servono luoghi nuovi, scegli tra i luoghi già trovati oppure usa `find_places` con una query scritta da te; non inventare nomi di luoghi. Attività generiche (es. "pomeriggio libero per lo shopping") sono ammesse.
 4. Dopo ogni intervento conferma in breve cosa è cambiato e chiedi se l'utente vuole altre modifiche.
 5. Voli, hotel, budget, cambio di meta, report finale o qualsiasi richiesta che non riguarda l'itinerario: trasferisci subito a `travel_coordinator` con `transfer_to_agent`, senza rispondere tu.
 6. Nulla è prenotato: non dire mai che un'attività, un volo o un hotel è prenotato o confermato.
