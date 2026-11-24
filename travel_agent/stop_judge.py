@@ -92,16 +92,21 @@ def _text(content: Optional[types.Content]) -> str:
     return " ".join(part.text for part in (content.parts or []) if part.text) if content else ""
 
 
-def turn_steps(contents: List[types.Content]) -> List[str]:
+def turn_steps(contents: List[types.Content], user_content: Optional[types.Content] = None) -> List[str]:
     """Chiamate e risultati dei tool del turno in corso, dalla più vecchia.
 
     Vuota se l'ultima cosa in cronologia non è il risultato di un tool: alla
-    prima chiamata del turno non c'è ancora nulla da giudicare.
+    prima chiamata del turno non c'è ancora nulla da giudicare. I messaggi di solo
+    testo in coda diversi da ``user_content`` (il messaggio dell'utente) si saltano:
+    sono il CONTESTO che ADK aggiunge dopo i risultati dei tool per gli agenti con
+    ``static_instruction``.
     """
     steps: List[str] = []
     for content in reversed(contents):
         parts = [part for part in content.parts or [] if part.function_call or part.function_response]
         if not parts:
+            if not steps and content.role == "user" and user_content is not None and content != user_content:
+                continue
             break
         if not steps and not any(part.function_response for part in parts):
             return []
@@ -119,7 +124,7 @@ def judge_state(callback_context: CallbackContext, llm_request: LlmRequest, firs
     ``None`` se l'ultimo passo non è un risultato di tool, a meno di ``first_step``: allora
     lo stato descrive anche il passo che apre il turno, senza azioni.
     """
-    steps = turn_steps(llm_request.contents)
+    steps = turn_steps(llm_request.contents, callback_context.user_content)
     if not steps and not first_step:
         return None
     # L'elenco dei tool dice al giudice cosa l'agente può ancora fare (AUROC 0,94 -> 0,98).

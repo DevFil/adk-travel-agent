@@ -12,7 +12,11 @@ def calculate_trip_budget(
     daily_food_per_person_eur: float = 35,
     activities_per_person_eur: float = 0,
 ) -> Dict[str, Any]:
-    """Verifica un budget per persona; il costo hotel è per camera, le altre voci per persona."""
+    """Verifica un budget per persona; il costo hotel è per camera, le altre voci per persona.
+
+    Chiamalo dopo aver ricevuto i risultati di `search_flights` e `search_hotels`, non
+    insieme a loro: passa il prezzo del volo a persona e quello dell'hotel a notte.
+    """
     travelers = max(1, travelers_count)
     days = max(1, duration_days)
     nights = max(1, days - 1)
@@ -30,14 +34,23 @@ def calculate_trip_budget(
     balance_per_person = round(budget_per_person_eur - cost_per_person, 2)
     is_within_budget = balance_total >= 0
 
-    if balance_per_person > 50:
+    # Chiamato insieme alle ricerche, il modello non ha ancora i prezzi e passa 0: il
+    # verdetto coprirebbe solo cibo e attività e il LLM lo riportava come "nel budget".
+    missing = [
+        name
+        for name, value in (("volo", transport_cost_per_person_eur), ("hotel", hotel_per_night_eur))
+        if not value
+    ]
+    if missing:
+        status = "INCOMPLETE"
+    elif balance_per_person > 50:
         status = "UNDER_BUDGET"
     elif balance_per_person >= 0:
         status = "BALANCED"
     else:
         status = "OVER_BUDGET"
 
-    return {
+    result = {
         "ok": True,
         "budget_total_eur": budget_total,
         "total_estimated_eur": total_estimated,
@@ -53,3 +66,12 @@ def calculate_trip_budget(
             "activities_total_eur": total_activities,
         },
     }
+    if missing:
+        result["is_within_budget"] = None
+        result["balance_per_person_eur"] = None
+        result["missing_costs"] = missing
+        result["note"] = (
+            f"Mancano i costi di {' e '.join(missing)}: il totale non è un verdetto sul budget. "
+            "Richiama il tool con i prezzi trovati, oppure elenca questi costi come esclusi."
+        )
+    return result
