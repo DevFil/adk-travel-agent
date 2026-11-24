@@ -5,6 +5,10 @@ un tunnel SSH (``ssh -N -L 8765:127.0.0.1:8765 gputesi``). I modelli si caricano
 una volta all'avvio; ``DECISION_MODELS`` sceglie quali (default ``laya,kai,sol``,
 circa 8 GB di VRAM). Nox-4B ne occupa 10 e va caricato da solo (``DECISION_MODELS=nox``).
 
+``DECISION_REMOTE`` aggiunge modelli serviti da llama.cpp (``/v1/systemone``, stesse
+domande e risposte), es. ``elephant=http://127.0.0.1:8999``: le richieste per quel
+nome vengono inoltrate. Così elephant-1 (9B, solo GGUF) si usa come gli altri.
+
 ``DECISION_AUTOCAST_FP16=1`` esegue in fp16 l'autocast bf16 dei modelli Decision
 2.0: serve sulle GPU senza il GEMM batched bf16 di cuBLAS (es. GTX TITAN X), dove
 Sol e Nox altrimenti falliscono. Su Kai lo scarto misurato è al massimo 0,007.
@@ -63,6 +67,25 @@ def _load_decision2(name: str) -> Callable[..., Dict[str, Any]]:
     return lambda state, questions, max_len: model.system_one(state=state, questions=questions)
 
 
+def _load_remote(url: str) -> Callable[..., Dict[str, Any]]:
+    import json
+    import urllib.error
+    import urllib.request
+
+    endpoint = url.rstrip("/") + "/v1/systemone"
+
+    def predict(state, questions, max_len):
+        body = json.dumps({"state": state, "questions": questions}).encode()
+        request = urllib.request.Request(endpoint, data=body, headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                return json.load(response)
+        except urllib.error.HTTPError as error:
+            raise ValueError(error.read().decode(errors="replace")) from error
+
+    return predict
+
+
 def _plain(value: Any) -> Any:
     """Converte tensori/numpy annidati in tipi JSON nativi."""
     if isinstance(value, dict):
@@ -78,9 +101,13 @@ def _plain(value: Any) -> Any:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    for name in os.environ.get("DECISION_MODELS", "laya,kai,sol").split(","):
-        name = name.strip()
+    for name in filter(None, (n.strip() for n in os.environ.get("DECISION_MODELS", "laya,kai,sol").split(","))):
         _predictors[name] = _load_laya() if name == "laya" else _load_decision2(name)
+        _locks[name] = threading.Lock()
+    for entry in filter(None, (e.strip() for e in os.environ.get("DECISION_REMOTE", "").split(","))):
+        name, url = entry.split("=", 1)
+        MODEL_IDS[name] = url
+        _predictors[name] = _load_remote(url)
         _locks[name] = threading.Lock()
     yield
 

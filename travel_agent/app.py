@@ -28,6 +28,7 @@ from google.adk.runners import InMemoryRunner
 from .agent import root_agent
 from .model import get_model
 from .stop_judge import stop_judge_plugins
+from .thinking_router import thinking_router_plugins
 
 APP_NAME = "travel_agent"
 # Turni conclusi dopo i quali si riassume; 0 disattiva. In 9 turni di prova il
@@ -64,7 +65,8 @@ def build_app(agent: Optional[BaseAgent] = None) -> App:
         name=APP_NAME,
         root_agent=agent or root_agent,
         events_compaction_config=compaction_config(),
-        plugins=stop_judge_plugins(),
+        # Il giudice prima del router: se chiude il turno, il router scrive la risposta senza thinking.
+        plugins=stop_judge_plugins() + thinking_router_plugins(),
     )
 
 

@@ -23,7 +23,7 @@ solo il tetto di ADK, che conviene comunque tenere (più alto) come sicurezza.
 import json
 import logging
 import os
-from typing import Any, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 from google.adk.agents.callback_context import CallbackContext
@@ -113,6 +113,79 @@ def turn_steps(contents: List[types.Content]) -> List[str]:
     return steps[::-1]
 
 
+def judge_state(callback_context: CallbackContext, llm_request: LlmRequest, first_step: bool = False) -> Optional[str]:
+    """Stato del turno per il decision model.
+
+    ``None`` se l'ultimo passo non è un risultato di tool, a meno di ``first_step``: allora
+    lo stato descrive anche il passo che apre il turno, senza azioni.
+    """
+    steps = turn_steps(llm_request.contents)
+    if not steps and not first_step:
+        return None
+    # L'elenco dei tool dice al giudice cosa l'agente può ancora fare (AUROC 0,94 -> 0,98).
+    return "Richiesta dell'utente: {}\n\nAzioni dell'assistente in questo turno:\n{}\n\nTool disponibili: {}".format(
+        _text(callback_context.user_content), "\n".join(steps) or "(nessuna)", ", ".join(sorted(llm_request.tools_dict))
+    )
+
+
+async def ask_decision_model(url: str, model: str, state: str, questions: dict, timeout: float) -> dict:
+    """Risposte del server dei decision model (``decision_server/``) alle domande sullo stato."""
+    payload = {"model": model, "state": state, "questions": questions, "max_len": JUDGE_MAX_LEN}
+    # Client per chiamata: `adk eval` usa più event loop e un client condiviso resterebbe legato al primo.
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        response = await client.post(url.rstrip("/") + "/v1/decide", json=payload)
+        response.raise_for_status()
+        return response.json()["answers"]
+
+
+class DecisionClient:
+    """Un consulto per stato con le domande di tutti i plugin che usano lo stesso decision model.
+
+    Dopo ogni tool giudice e router chiedono dello stesso stato. Sul server ogni domanda
+    costa circa 150 ms, ogni richiesta circa 190 ms di rete e tunnel: in una sola
+    richiesta il consulto passa da circa 880 a 560 ms, con le stesse risposte.
+    """
+
+    # Stati recenti con le loro risposte: bastano per i plugin dello stesso passo anche
+    # con più sessioni in parallelo.
+    CACHE_SIZE = 32
+
+    def __init__(self, url: str, model: str, timeout: float) -> None:
+        self.url = url
+        self.model = model
+        self.timeout = timeout
+        # nome -> (domanda, se va fatta anche al passo che apre il turno, quando non ci sono tool)
+        self._questions: Dict[str, Tuple[dict, bool]] = {}
+        self._answers: Dict[str, dict] = {}
+
+    def register(self, questions: dict, first_step: bool) -> None:
+        for name, question in questions.items():
+            self._questions[name] = (question, first_step)
+
+    async def ask(self, state: str, first_step: bool) -> dict:
+        """Risposte a tutte le domande registrate che valgono per questo passo."""
+        wanted = {name: question for name, (question, on_first) in self._questions.items() if on_first or not first_step}
+        cached = self._answers.get(state)
+        if cached is not None and wanted.keys() <= cached.keys():
+            return cached
+        answers = await ask_decision_model(self.url, self.model, state, wanted, self.timeout)
+        if len(self._answers) >= self.CACHE_SIZE:
+            del self._answers[next(iter(self._answers))]
+        self._answers[state] = answers
+        return answers
+
+
+_clients: Dict[Tuple[str, str], DecisionClient] = {}
+
+
+def decision_client(url: str, model: str, timeout: float) -> DecisionClient:
+    """Il client condiviso per server e modello: i plugin che lo usano consultano una volta sola."""
+    key = (url.rstrip("/"), model)
+    if key not in _clients:
+        _clients[key] = DecisionClient(url, model, timeout)
+    return _clients[key]
+
+
 class StopJudgePlugin(BasePlugin):
     """Chiude il turno quando il decision model lo giudica concluso: prima invita, poi vieta i tool."""
 
@@ -125,11 +198,13 @@ class StopJudgePlugin(BasePlugin):
         timeout: float = DEFAULT_TIMEOUT_SECONDS,
     ) -> None:
         super().__init__(name="stop_judge")
-        self.url = url.rstrip("/") + "/v1/decide"
+        self.url = url
         self.model = model
         self.threshold = threshold
         self.stuck_threshold = stuck_threshold
         self.timeout = timeout
+        self.client = decision_client(url, model, timeout)
+        self.client.register(QUESTIONS if stuck_threshold is not None else {"next": QUESTIONS["next"]}, first_step=False)
         self._warned = False
         # (invocazione, agente) già invitati a rispondere in questo turno.
         self._invited: set = set()
@@ -139,16 +214,10 @@ class StopJudgePlugin(BasePlugin):
 
         La seconda è ``None`` se la domanda è spenta; tutto è ``None`` se il server non risponde.
         """
-        questions = QUESTIONS if self.stuck_threshold is not None else {"next": QUESTIONS["next"]}
-        payload = {"model": self.model, "state": state, "questions": questions, "max_len": JUDGE_MAX_LEN}
         try:
-            # Client per chiamata: `adk eval` usa più event loop e un client condiviso resterebbe legato al primo.
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.post(self.url, json=payload)
-                response.raise_for_status()
-                answers = response.json()["answers"]
-                p_stuck = float(answers["stuck"]["noul"]) if "stuck" in questions else None
-                return float(answers["next"]["probabilities"][DONE]), p_stuck
+            answers = await self.client.ask(state, first_step=False)
+            p_stuck = float(answers["stuck"]["noul"]) if self.stuck_threshold is not None else None
+            return float(answers["next"]["probabilities"][DONE]), p_stuck
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:
             if not self._warned:
                 logger.warning("Giudice di arresto non disponibile (%s): resta solo ADK_MAX_LLM_CALLS.", error)
@@ -158,13 +227,9 @@ class StopJudgePlugin(BasePlugin):
     async def before_model_callback(
         self, *, callback_context: CallbackContext, llm_request: LlmRequest
     ) -> Optional[LlmResponse]:
-        steps = turn_steps(llm_request.contents)
-        if not steps:
+        state = judge_state(callback_context, llm_request)
+        if state is None:
             return None
-        # L'elenco dei tool dice al giudice cosa l'agente può ancora fare (AUROC 0,94 -> 0,98).
-        state = "Richiesta dell'utente: {}\n\nAzioni dell'assistente in questo turno:\n{}\n\nTool disponibili: {}".format(
-            _text(callback_context.user_content), "\n".join(steps), ", ".join(sorted(llm_request.tools_dict))
-        )
         verdict = await self.judge(state)
         if verdict is None:
             return None
