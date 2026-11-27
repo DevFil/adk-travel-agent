@@ -1,25 +1,4 @@
-"""Criterio di arresto dinamico: un decision model decide quando smettere di chiamare tool.
-
-``ADK_MAX_LLM_CALLS`` è un tetto fisso: non distingue un agente che sta ancora
-lavorando da uno che ripete gli stessi tool, e quando scatta il turno finisce in
-errore. Qui, dopo ogni giro di tool, un decision model (``decision_server/``)
-risponde in meno di un secondo alla domanda "è già stato fatto tutto ciò che
-l'utente ha chiesto?" (e, se attivata, alla domanda "sta ripetendo una chiamata già
-fallita?"). Se la risposta è sì, il LLM viene invitato a scrivere la risposta finale;
-se chiama comunque un tool e il giudice conferma, la richiesta successiva parte con
-``tool_choice="none"`` e il LLM può solo rispondere. Testo e contenuto restano al LLM.
-
-Lo stop è a due livelli perché su llama.cpp ``tool_choice="none"`` lascia i tool nel
-prompt ma non interpreta più le chiamate: un modello piccolo che vuole ancora un tool
-la scrive come testo, e quel testo diventa la risposta all'utente (2 turni su 16 con
-lo stop forzato sul 4B locale). Il solo invito non produce mai chiamate in testo, ma
-il modello a volte lo ignora (4 chiamate su 16 turni): il divieto resta per chi insiste.
-
-Si attiva con ``STOP_JUDGE_URL`` (es. ``http://127.0.0.1:8765``); senza, l'agente
-si comporta come prima. Se il server non risponde il giudice si astiene e resta
-solo il tetto di ADK, che conviene comunque tenere (più alto) come sicurezza.
-"""
-
+"""failsafe arresto: un decision model decide quando smettere di chiamare tool."""
 import json
 import logging
 import os

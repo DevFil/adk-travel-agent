@@ -1,29 +1,4 @@
-"""Thinking solo dove serve: un decision model decide, passo per passo, se il LLM deve ragionare.
-
-Sul modello locale piccolo il thinking è circa 2/3 del tempo di generazione, ma la
-maggior parte dei passi di un turno (salvare i dettagli dati dall'utente, chiamare il
-tool ovvio, riassumere risultati già ottenuti) non ne ha bisogno: rigiocati senza
-thinking danno la stessa azione. Prima di ogni passo il decision model (``decision_server/``)
-risponde in circa 0,4 s alla domanda "il prossimo passo è abbastanza semplice da farlo
-senza pensarci?"; se sì, il passo va allo stesso modello con il reasoning spento. La
-richiesta (istruzioni, tool, cronologia) non cambia: il router sceglie solo quanto
-ragionare, testo e azioni restano al LLM. È l'idea di ARES (arXiv 2603.07915) con due
-livelli, il ``REASONING_EFFORT`` configurato oppure spento.
-
-Dopo un risultato di tool il decision model risponde anche a una seconda domanda: "la
-risposta deve calcolare un importo nuovo?". Riassumere risultati è un passo semplice, ma
-non quando l'utente chiede un totale per più persone o una quota a testa: senza thinking
-il 4B sbaglia i conti (held-out: totale per due 5/5 -> 1/5). Il passo va senza thinking
-solo se le due risposte sono d'accordo.
-
-Se il passo senza thinking non va a buon fine (errore, timeout, risposta troncata o vuota,
-tool call scritta come testo) lo si rifà con il thinking: non c'è effetto da annullare,
-perché nessun tool è ancora stato eseguito. Ogni risposta porta in ``custom_metadata``
-la scelta fatta, così le misure e la telemetria distinguono i due percorsi.
-
-Si attiva con ``THINKING_ROUTER_URL``; senza, o se il server non risponde, ogni passo
-usa ``REASONING_EFFORT`` come prima.
-"""
+"""Thinking solo dove serve: un decision model decide, passo per passo, se il LLM deve ragionare."""
 
 import asyncio
 import logging
@@ -62,13 +37,9 @@ CALC_QUESTION = {
     }
 }
 DEFAULT_CALC_THRESHOLD = 0.6
-# Probabilità di "serve ragionare" (1 - "semplice") sotto cui il passo va al modello
-# senza thinking. Il passo più basso tra quelli che ne hanno bisogno, la risposta con il
-# controllo del budget, sta a 0,39: la soglia è appena sotto.
+# Probabilità di "serve ragionare" sotto cui il passo va al modello senza thinking. 
 DEFAULT_THRESHOLD = 0.38
-# Tempo massimo del passo senza thinking prima di rifarlo con il thinking. Nelle prove sul
-# 4B una richiesta senza thinking è rimasta appesa fino al timeout di litellm (925 s per
-# una risposta di 986 caratteri); di norma il passo dura pochi secondi.
+# Tempo massimo del passo senza thinking prima di rifarlo con il thinking.
 DEFAULT_FAST_TIMEOUT_SECONDS = 120.0
 # Chiave di ``custom_metadata`` con la scelta del router.
 METADATA_KEY = "thinking_router"
