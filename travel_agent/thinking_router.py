@@ -10,6 +10,12 @@ richiesta (istruzioni, tool, cronologia) non cambia: il router sceglie solo quan
 ragionare, testo e azioni restano al LLM. È l'idea di ARES (arXiv 2603.07915) con due
 livelli, il ``REASONING_EFFORT`` configurato oppure spento.
 
+Dopo un risultato di tool il decision model risponde anche a una seconda domanda: "la
+risposta deve calcolare un importo nuovo?". Riassumere risultati è un passo semplice, ma
+non quando l'utente chiede un totale per più persone o una quota a testa: senza thinking
+il 4B sbaglia i conti (held-out: totale per due 5/5 -> 1/5). Il passo va senza thinking
+solo se le due risposte sono d'accordo.
+
 Se il passo senza thinking non va a buon fine (errore, timeout, risposta troncata o vuota,
 tool call scritta come testo) lo si rifà con il thinking: non c'è effetto da annullare,
 perché nessun tool è ancora stato eseguito. Ogni risposta porta in ``custom_metadata``
@@ -44,6 +50,18 @@ QUESTION = {
         "(saving stated details, calling the obvious tool, or summarising results already obtained)?",
     }
 }
+# "Semplice" mette anche i conti tra i riassunti e le riformulazioni non li separano (i
+# due casi del held-out restano sotto soglia): serve una domanda a parte, solo dopo un tool.
+# Sui passi registrati del core la soglia 0,6 rimette il thinking su un solo passo veloce
+# su 26 e prende entrambi i casi (0,69 e 0,67).
+CALC_QUESTION = {
+    "calc": {
+        "type": "noul",
+        "instructions": "Must the assistant compute a new amount (a sum, a total for several people, "
+        "or a per-person share) that is not already written in the results?",
+    }
+}
+DEFAULT_CALC_THRESHOLD = 0.6
 # Probabilità di "serve ragionare" (1 - "semplice") sotto cui il passo va al modello
 # senza thinking. Il passo più basso tra quelli che ne hanno bisogno, la risposta con il
 # controllo del budget, sta a 0,39: la soglia è appena sotto.
@@ -79,6 +97,7 @@ class ThinkingRouterPlugin(BasePlugin):
         url: str,
         model: str = DEFAULT_MODEL,
         threshold: float = DEFAULT_THRESHOLD,
+        calc_threshold: float = DEFAULT_CALC_THRESHOLD,
         timeout: float = DEFAULT_TIMEOUT_SECONDS,
         fast_llm: Optional[BaseLlm] = None,
         fast_timeout: float = DEFAULT_FAST_TIMEOUT_SECONDS,
@@ -87,27 +106,35 @@ class ThinkingRouterPlugin(BasePlugin):
         self.url = url
         self.model = model
         self.threshold = threshold
+        self.calc_threshold = calc_threshold
         self.timeout = timeout
         self.fast_timeout = fast_timeout
         # Lo stesso client del giudice di arresto, se attivo: dopo un tool basta un consulto.
         self.client = decision_client(url, model, timeout)
         self.client.register(QUESTION, first_step=True)
-        # Stesso endpoint e modello degli agenti, con il reasoning spento.
-        self.fast_llm = fast_llm or get_model(thinking=False)
+        self.client.register(CALC_QUESTION, first_step=False)
+        # Stesso endpoint e modello degli agenti, con il reasoning spento ma lo stesso
+        # prompt: alternando i due modelli la cache del prefisso resta valida.
+        self.fast_llm = fast_llm or get_model(thinking=False, same_prompt=True)
         self._warned = False
-        # (invocazione, agente) -> P(serve ragionare) dei passi lasciati al modello con thinking.
-        self._pending: Dict[Tuple[str, str], Optional[float]] = {}
+        # (invocazione, agente) -> probabilità dei passi lasciati al modello con thinking.
+        self._pending: Dict[Tuple[str, str], Dict[str, Optional[float]]] = {}
 
-    async def needs_reasoning(self, state: str, first_step: bool = False) -> Optional[float]:
-        """P(il passo richiede ragionamento) secondo il decision model; ``None`` se il server non risponde."""
+    async def needs_reasoning(self, state: str, first_step: bool = False) -> Tuple[Optional[float], Optional[float]]:
+        """P(il passo richiede ragionamento) e, dopo un tool, P(deve calcolare un importo nuovo).
+
+        ``(None, None)`` se il server non risponde; al primo passo la seconda è ``None``.
+        """
         try:
             answers = await self.client.ask(state, first_step=first_step)
-            return 1 - float(answers["simple"]["noul"])
+            reasoning = 1 - float(answers["simple"]["noul"])
+            calc = None if first_step else float(answers["calc"]["noul"])
+            return reasoning, calc
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:
             if not self._warned:
                 logger.warning("Router del thinking non disponibile (%s): resta REASONING_EFFORT.", error)
                 self._warned = True
-            return None
+            return None, None
 
     async def fast_response(self, llm_request: LlmRequest) -> Optional[LlmResponse]:
         """Risposta del modello senza thinking alla stessa richiesta; ``None`` se non è usabile."""
@@ -137,16 +164,17 @@ class ThinkingRouterPlugin(BasePlugin):
         first_step = state is None
         if first_step:
             state = judge_state(callback_context, llm_request, first_step=True)
-        probability = await self.needs_reasoning(state, first_step)
-        fast = probability is not None and probability < self.threshold
-        logger.info("thinking_router agent=%s p_reasoning=%s thinking=%s", callback_context.agent_name, probability, not fast)
+        reasoning, calc = await self.needs_reasoning(state, first_step)
+        fast = reasoning is not None and reasoning < self.threshold and (calc is None or calc < self.calc_threshold)
+        scores = {"p_reasoning": reasoning, "p_calc": calc}
+        logger.info("thinking_router agent=%s p_reasoning=%s p_calc=%s thinking=%s", callback_context.agent_name, reasoning, calc, not fast)
         # La risposta restituita qui sostituisce la chiamata al modello dell'agente: la
         # richiesta è la stessa (istruzioni, tool, cronologia), cambia solo il reasoning.
         response = await self.fast_response(llm_request) if fast else None
         if response is None:
-            self._pending[(callback_context.invocation_id, callback_context.agent_name)] = probability
+            self._pending[(callback_context.invocation_id, callback_context.agent_name)] = scores
             return None
-        response.custom_metadata = {**(response.custom_metadata or {}), METADATA_KEY: {"thinking": False, "p_reasoning": probability}}
+        response.custom_metadata = {**(response.custom_metadata or {}), METADATA_KEY: {"thinking": False, **scores}}
         return response
 
     async def after_model_callback(
@@ -160,7 +188,7 @@ class ThinkingRouterPlugin(BasePlugin):
         if key in self._pending:
             llm_response.custom_metadata = {
                 **(llm_response.custom_metadata or {}),
-                METADATA_KEY: {"thinking": True, "p_reasoning": self._pending.pop(key)},
+                METADATA_KEY: {"thinking": True, **self._pending.pop(key)},
             }
         # Modificata sul posto: restituirla salterebbe gli after_model_callback successivi.
         return None
@@ -176,6 +204,7 @@ def thinking_router_plugins() -> List[BasePlugin]:
             url=url,
             model=os.getenv("THINKING_ROUTER_MODEL", DEFAULT_MODEL),
             threshold=float(os.getenv("THINKING_ROUTER_THRESHOLD", DEFAULT_THRESHOLD)),
+            calc_threshold=float(os.getenv("THINKING_ROUTER_CALC_THRESHOLD", DEFAULT_CALC_THRESHOLD)),
             timeout=float(os.getenv("THINKING_ROUTER_TIMEOUT_SECONDS", DEFAULT_TIMEOUT_SECONDS)),
             fast_timeout=float(os.getenv("THINKING_ROUTER_FAST_TIMEOUT_SECONDS", DEFAULT_FAST_TIMEOUT_SECONDS)),
         )

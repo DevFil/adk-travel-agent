@@ -3,6 +3,7 @@ from types import UnionType
 from typing import Any, Optional, Union, get_args, get_origin, get_type_hints
 
 from dotenv import load_dotenv
+import httpx
 import google.adk.models.lite_llm as adk_lite_llm
 from google.adk.models.lite_llm import LiteLlm, LiteLLMClient
 from google.adk.tools.function_tool import FunctionTool
@@ -208,7 +209,33 @@ def _merge_reasoning_kwargs(kwargs: dict, effort: Optional[str], *, is_local: bo
     return kwargs
 
 
-def get_model(thinking: bool = True) -> LiteLlm:
+def _switch_keeps_prefix(api_base: str, thinking_kwargs: dict) -> Optional[bool]:
+    """Se spegnere il thinking lascia intatto il prompt fino all'ultimo messaggio.
+
+    Chiede al server (`/apply-template` di llama.cpp) di rendere la stessa conversazione
+    con il thinking acceso e spento. Se la parte comune contiene tutti i messaggi,
+    l'interruttore è in fondo (Qwen) e la cache del prefisso regge comunque; se sta prima
+    (Gemma, in testa al system prompt) no. `None` se il server non lo dice.
+    """
+    marker = "ultimo-messaggio-sonda"
+    messages = [
+        {"role": "system", "content": "sonda"},
+        {"role": "user", "content": "primo"},
+        {"role": "assistant", "content": "risposta"},
+        {"role": "user", "content": marker},
+    ]
+    url = api_base.rstrip("/").removesuffix("/v1") + "/apply-template"
+    try:
+        prompts = [
+            httpx.post(url, json={"messages": messages, "chat_template_kwargs": kwargs}, timeout=5).json()["prompt"]
+            for kwargs in (thinking_kwargs, {**thinking_kwargs, "enable_thinking": False})
+        ]
+    except (httpx.HTTPError, KeyError, TypeError, ValueError):
+        return None
+    return marker in os.path.commonprefix(prompts)
+
+
+def get_model(thinking: bool = True, same_prompt: bool = False) -> LiteLlm:
     """Restituisce il modello configurato (locale llama.cpp/Ollama o endpoint cloud).
 
     Il reasoning si regola con `REASONING_EFFORT` (off|low|medium|high|max; non
@@ -216,6 +243,17 @@ def get_model(thinking: bool = True) -> LiteLlm:
     `thinking=False` forza off a prescindere: serve ai compiti di servizio come il
     riassunto della cronologia, dove il ragionamento moltiplica la latenza senza
     migliorare il risultato.
+
+    Con `same_prompt=True` il thinking si spegne senza perdere la cache del prefisso. Serve
+    al router del thinking, che alterna i due modelli sulla stessa conversazione:
+    `enable_thinking` è testo che il template mette dove vuole (Qwen in fondo, Gemma in
+    testa al system prompt) e, se cambia prima della fine, la cache di llama.cpp riparte
+    da zero. Si chiede quindi al server dove sta: se è in fondo si spegne normalmente,
+    altrimenti si mandano gli stessi `chat_template_kwargs` del modello con thinking e
+    budget di ragionamento 0, che il server applica in generazione (Gemma 12B: 999 token
+    su 1004 dalla cache invece di 1). Il budget 0 non si usa sempre perché, con il
+    template in modalità thinking, Qwen 4B scrive risposte più lunghe e il passo veloce
+    rallenta (6,3 s invece di 5,0).
     """
     model_id = os.getenv("MODEL_ID", "qwen3.5:4b")
     api_base = os.getenv("OPENAI_API_BASE", "")
@@ -224,8 +262,15 @@ def get_model(thinking: bool = True) -> LiteLlm:
 
     timeout = float(os.getenv("LLM_TIMEOUT_SECONDS", "120"))
 
-    effort = _reasoning_effort() if thinking else "off"
-    extra = _merge_reasoning_kwargs({}, effort, is_local=is_local)
+    effort = _reasoning_effort()
+    if not thinking and same_prompt and is_local and effort not in (None, "off"):
+        extra = _merge_reasoning_kwargs({}, effort, is_local=is_local)
+        if _switch_keeps_prefix(api_base, extra["extra_body"]["chat_template_kwargs"]):
+            extra = _merge_reasoning_kwargs({}, "off", is_local=is_local)
+        else:
+            extra["extra_body"]["reasoning_budget_tokens"] = 0
+    else:
+        extra = _merge_reasoning_kwargs({}, effort if thinking else "off", is_local=is_local)
 
     return LiteLlm(
         model=f"openai/{model_id}",

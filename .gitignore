@@ -74,3 +74,7 @@ evaluation/merge_case_result.py
 evaluation/models.example.json
 evaluation/results/*
 !evaluation/results/MODEL_COMPARISON_REPORT.md
+evaluation/measure/
+evaluation/stop_judge/
+evaluation/reasoning_router/*
+!evaluation/reasoning_router/heldout.evalset.json

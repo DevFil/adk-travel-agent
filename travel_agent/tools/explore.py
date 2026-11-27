@@ -5,6 +5,7 @@ nelle date del viaggio con il prezzo A/R più basso: il Destination Advisor
 sceglie le candidate tra mete reali invece di proporle a memoria.
 """
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from typing import Any, Dict, List, Optional
@@ -101,6 +102,9 @@ def explore_destinations(
         return {"ok": False, "error": f"La data di partenza {start.isoformat()} è nel passato."}
     end = start + timedelta(days=max(1, int(duration_days or 1) - 1))
     time_period = f"{start.isoformat()}..{end.isoformat()}"
+    # Alcuni modelli passano gli angoli come lista invece che come stringa.
+    if area_bounding_box and not isinstance(area_bounding_box, str):
+        area_bounding_box = json.dumps(area_bounding_box, separators=(",", ":"))
     area = (area_bounding_box or "").strip() or None
 
     fixture = explore_fixture(origins=departure_airports, departure_date=start.isoformat(), return_date=end.isoformat())

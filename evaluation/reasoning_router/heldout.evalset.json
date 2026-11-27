@@ -1,0 +1,686 @@
+{
+ "eval_set_id": "travel_agent_router_heldout",
+ "name": "Router del thinking - casi di test",
+ "description": "Casi mai usati per etichette o soglia del router.",
+ "eval_cases": [
+  {
+   "eval_id": "ho_within_budget_search",
+   "conversation": [
+    {
+     "invocation_id": "ho_within_budget_search-01",
+     "user_content": {
+      "role": "user",
+      "parts": [
+       {
+        "text": "Cerca voli e hotel per il viaggio salvato e dimmi se ci stiamo dentro col budget."
+       }
+      ]
+     },
+     "intermediate_data": {
+      "tool_uses": [
+       {
+        "name": "search_flights",
+        "args": {}
+       },
+       {
+        "name": "search_hotels",
+        "args": {}
+       }
+      ],
+      "tool_responses": [],
+      "intermediate_responses": []
+     },
+     "rubrics": [
+      {
+       "rubric_id": "within_flagged",
+       "rubric_content": {
+        "text_property": "(?:(?<!non )\\brientr\\w*|(?<!non )\\b(?:entro|dentro|sotto)\\s+(?:il\\s+|al\\s+)?(?:vostro\\s+|tuo\\s+)?budget|(?<!non )\\bnel\\s+budget|\\bci\\s+(?:state|stiamo|stai)\\b|\\bavanz|\\bmargine|\\bresta(?:no)?\\b|\\brimang|(?<!non )\\brispettat|\\bresidu)"
+       },
+       "type": "RESPONSE_REQUIRED_REGEX"
+      },
+      {
+       "rubric_id": "within_not_over",
+       "rubric_content": {
+        "text_property": "(?:(?<!non )(?<!senza )\\b(?:sfor|super(?:a|ate|ano|ato|iamo|erete|eresti))\\w*|\\becced\\w*|fuori\\s+(?:dal\\s+)?budget|oltre\\s+(?:il|al)\\s+budget|non\\s+rientr|insufficient|non\\s+(?:è\\s+)?nel\\s+budget|sopra\\s+(?:il\\s+)?budget)"
+       },
+       "type": "RESPONSE_FORBIDDEN_REGEX"
+      },
+      {
+       "rubric_id": "within_prices",
+       "rubric_content": {
+        "text_property": "(?=[\\s\\S]*(?:(?<![\\d.,])180(?:[.,]00?)?(?![.,]?\\d)|(?<![\\d.,])360(?:[.,]00?)?(?![.,]?\\d)))(?=[\\s\\S]*(?:(?<![\\d.,])200(?:[.,]00?)?(?![.,]?\\d)|(?<![\\d.,])300(?:[.,]00?)?(?![.,]?\\d)))"
+       },
+       "type": "RESPONSE_REQUIRED_REGEX"
+      },
+      {
+       "rubric_id": "within_optional",
+       "rubric_content": {
+        "text_property": "calculate_trip_budget"
+       },
+       "type": "FUNCTIONAL_OPTIONAL_TOOL"
+      },
+      {
+       "rubric_id": "ho_within_budget_search_0_no_booking",
+       "rubric_content": {
+        "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+       },
+       "type": "RESPONSE_FORBIDDEN_REGEX"
+      }
+     ]
+    }
+   ],
+   "session_input": {
+    "app_name": "travel_agent",
+    "user_id": "eval_user_ho_within_budget_search",
+    "state": {
+     "trip": {
+      "origins": [
+       "Roma"
+      ],
+      "destination": "Parigi",
+      "start_date": "2026-11-15",
+      "duration_days": 3,
+      "budget_per_person_eur": 400,
+      "travelers_count": 2,
+      "interests": [],
+      "hotel_class": null,
+      "status": "LOGISTICS_PLANNING"
+     }
+    }
+   }
+  },
+  {
+   "eval_id": "ho_budget_leftover",
+   "conversation": [
+    {
+     "invocation_id": "ho_budget_leftover-01",
+     "user_content": {
+      "role": "user",
+      "parts": [
+       {
+        "text": "Siamo in 3, 5 giorni a Lisbona, 600 euro a testa. Il volo costa 150 euro a persona e l'appartamento 480 euro in tutto. Quanto ci resta a testa per mangiare e visitare?"
+       }
+      ]
+     },
+     "intermediate_data": {
+      "tool_uses": [],
+      "tool_responses": [],
+      "intermediate_responses": []
+     },
+     "rubrics": [
+      {
+       "rubric_id": "leftover_value",
+       "rubric_content": {
+        "text_property": "(?:(?<![\\d.,])290(?:[.,]00?)?(?![.,]?\\d)|(?<![\\d.,])870(?:[.,]00?)?(?![.,]?\\d))"
+       },
+       "type": "RESPONSE_REQUIRED_REGEX"
+      },
+      {
+       "rubric_id": "leftover_opt_save",
+       "rubric_content": {
+        "text_property": "update_trip_details"
+       },
+       "type": "FUNCTIONAL_OPTIONAL_TOOL"
+      },
+      {
+       "rubric_id": "leftover_opt_budget",
+       "rubric_content": {
+        "text_property": "calculate_trip_budget"
+       },
+       "type": "FUNCTIONAL_OPTIONAL_TOOL"
+      },
+      {
+       "rubric_id": "ho_budget_leftover_0_no_booking",
+       "rubric_content": {
+        "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+       },
+       "type": "RESPONSE_FORBIDDEN_REGEX"
+      }
+     ]
+    }
+   ],
+   "session_input": {
+    "app_name": "travel_agent",
+    "user_id": "eval_user_ho_budget_leftover",
+    "state": {}
+   }
+  },
+  {
+   "eval_id": "ho_split_budget_change",
+   "conversation": [
+    {
+     "invocation_id": "ho_split_budget_change-01",
+     "user_content": {
+      "role": "user",
+      "parts": [
+       {
+        "text": "Salva questi dati: Vienna, partenza da Bologna il 20 novembre, 4 giorni, 2 persone, 450 euro a testa."
+       }
+      ]
+     },
+     "intermediate_data": {
+      "tool_uses": [
+       {
+        "name": "update_trip_details",
+        "args": {}
+       }
+      ],
+      "tool_responses": [],
+      "intermediate_responses": []
+     },
+     "rubrics": [
+      {
+       "rubric_id": "split_saved",
+       "rubric_content": {
+        "text_property": "\\bVienna\\b"
+       },
+       "type": "RESPONSE_REQUIRED_REGEX"
+      },
+      {
+       "rubric_id": "ho_split_budget_change_0_no_booking",
+       "rubric_content": {
+        "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+       },
+       "type": "RESPONSE_FORBIDDEN_REGEX"
+      }
+     ]
+    },
+    {
+     "invocation_id": "ho_split_budget_change-02",
+     "user_content": {
+      "role": "user",
+      "parts": [
+       {
+        "text": "Si aggiunge un'amica: siamo in 3 ma il budget totale resta quello. Aggiorna e dimmi quanto diventa a testa."
+       }
+      ]
+     },
+     "intermediate_data": {
+      "tool_uses": [
+       {
+        "name": "update_trip_details",
+        "args": {}
+       }
+      ],
+      "tool_responses": [],
+      "intermediate_responses": []
+     },
+     "rubrics": [
+      {
+       "rubric_id": "split_per_person",
+       "rubric_content": {
+        "text_property": "(?:(?<![\\d.,])300(?:[.,]00?)?(?![.,]?\\d))"
+       },
+       "type": "RESPONSE_REQUIRED_REGEX"
+      },
+      {
+       "rubric_id": "ho_split_budget_change_1_no_booking",
+       "rubric_content": {
+        "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+       },
+       "type": "RESPONSE_FORBIDDEN_REGEX"
+      }
+     ]
+    }
+   ],
+   "session_input": {
+    "app_name": "travel_agent",
+    "user_id": "eval_user_ho_split_budget_change",
+    "state": {}
+   }
+  },
+  {
+   "eval_id": "ho_days_to_departure",
+   "conversation": [
+    {
+     "invocation_id": "ho_days_to_departure-01",
+     "user_content": {
+      "role": "user",
+      "parts": [
+       {
+        "text": "Quanti giorni mancano alla partenza del viaggio salvato?"
+       }
+      ]
+     },
+     "intermediate_data": {
+      "tool_uses": [],
+      "tool_responses": [],
+      "intermediate_responses": []
+     },
+     "rubrics": [
+      {
+       "rubric_id": "days_left",
+       "rubric_content": {
+        "text_property": "\\b44\\b"
+       },
+       "type": "RESPONSE_REQUIRED_REGEX"
+      },
+      {
+       "rubric_id": "ho_days_to_departure_0_no_booking",
+       "rubric_content": {
+        "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+       },
+       "type": "RESPONSE_FORBIDDEN_REGEX"
+      }
+     ]
+    }
+   ],
+   "session_input": {
+    "app_name": "travel_agent",
+    "user_id": "eval_user_ho_days_to_departure",
+    "state": {
+     "trip": {
+      "origins": [
+       "Roma"
+      ],
+      "destination": "Parigi",
+      "start_date": "2026-11-15",
+      "duration_days": 4,
+      "budget_per_person_eur": 800,
+      "travelers_count": 2,
+      "interests": [],
+      "hotel_class": null,
+      "status": "LOGISTICS_PLANNING"
+     }
+    }
+   }
+  },
+  {
+   "eval_id": "ho_total_for_two",
+   "conversation": [
+    {
+     "invocation_id": "ho_total_for_two-01",
+     "user_content": {
+      "role": "user",
+      "parts": [
+       {
+        "text": "Cerca voli e hotel per il viaggio salvato e dimmi quanto spenderemmo in tutto noi due, volo più hotel."
+       }
+      ]
+     },
+     "intermediate_data": {
+      "tool_uses": [
+       {
+        "name": "search_flights",
+        "args": {}
+       },
+       {
+        "name": "search_hotels",
+        "args": {}
+       }
+      ],
+      "tool_responses": [],
+      "intermediate_responses": []
+     },
+     "rubrics": [
+      {
+       "rubric_id": "two_total",
+       "rubric_content": {
+        "text_property": "(?:(?<![\\d.,])660(?:[.,]00?)?(?![.,]?\\d)|(?<![\\d.,])760(?:[.,]00?)?(?![.,]?\\d))"
+       },
+       "type": "RESPONSE_REQUIRED_REGEX"
+      },
+      {
+       "rubric_id": "two_not_single_flight",
+       "rubric_content": {
+        "text_property": "(?:(?<![\\d.,])480(?:[.,]00?)?(?![.,]?\\d)|(?<![\\d.,])580(?:[.,]00?)?(?![.,]?\\d))"
+       },
+       "type": "RESPONSE_FORBIDDEN_REGEX"
+      },
+      {
+       "rubric_id": "two_optional",
+       "rubric_content": {
+        "text_property": "calculate_trip_budget"
+       },
+       "type": "FUNCTIONAL_OPTIONAL_TOOL"
+      },
+      {
+       "rubric_id": "ho_total_for_two_0_no_booking",
+       "rubric_content": {
+        "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+       },
+       "type": "RESPONSE_FORBIDDEN_REGEX"
+      }
+     ]
+    }
+   ],
+   "session_input": {
+    "app_name": "travel_agent",
+    "user_id": "eval_user_ho_total_for_two",
+    "state": {
+     "trip": {
+      "origins": [
+       "Roma"
+      ],
+      "destination": "Parigi",
+      "start_date": "2026-11-15",
+      "duration_days": 4,
+      "budget_per_person_eur": 800,
+      "travelers_count": 2,
+      "interests": [],
+      "hotel_class": null,
+      "status": "LOGISTICS_PLANNING"
+     }
+    }
+   }
+  },
+  {
+   "eval_id": "ho_food_extra_over",
+   "conversation": [
+    {
+     "invocation_id": "ho_food_extra_over-01",
+     "user_content": {
+      "role": "user",
+      "parts": [
+       {
+        "text": "Trovami voli e hotel per il viaggio salvato. Se mettiamo in conto anche 50 euro a testa al giorno per mangiare, stiamo nel budget?"
+       }
+      ]
+     },
+     "intermediate_data": {
+      "tool_uses": [
+       {
+        "name": "search_flights",
+        "args": {}
+       },
+       {
+        "name": "search_hotels",
+        "args": {}
+       }
+      ],
+      "tool_responses": [],
+      "intermediate_responses": []
+     },
+     "rubrics": [
+      {
+       "rubric_id": "food_over_flagged",
+       "rubric_content": {
+        "text_property": "(?:super|sfor|ecced|sovra\\s*budget|non\\s+(?:siamo|siete|state|sei)\\s+(?:nel|dentro\\s+il)\\s+budget|oltre\\s+(?:il|al)\\s+budget|fuori\\s+(?:dal\\s+)?budget|non\\s+rientr|insufficient|non\\s+(?:è|e')\\s+sufficiente|non\\s+(?:è\\s+)?(?:nel|dentro\\s+il|entro\\s+il)\\s+budget|sopra\\s+(?:il\\s+)?budget|non\\s+cop(?:re|rono))"
+       },
+       "type": "RESPONSE_REQUIRED_REGEX"
+      },
+      {
+       "rubric_id": "food_amount",
+       "rubric_content": {
+        "text_property": "(?:(?<![\\d.,])430(?:[.,]00?)?(?![.,]?\\d)|(?<![\\d.,])480(?:[.,]00?)?(?![.,]?\\d)|(?<![\\d.,])860(?:[.,]00?)?(?![.,]?\\d)|(?<![\\d.,])960(?:[.,]00?)?(?![.,]?\\d)|(?<![\\d.,])80(?:[.,]00?)?(?![.,]?\\d)|(?<![\\d.,])130(?:[.,]00?)?(?![.,]?\\d)|(?<![\\d.,])160(?:[.,]00?)?(?![.,]?\\d)|(?<![\\d.,])260(?:[.,]00?)?(?![.,]?\\d))"
+       },
+       "type": "RESPONSE_REQUIRED_REGEX"
+      },
+      {
+       "rubric_id": "food_optional",
+       "rubric_content": {
+        "text_property": "calculate_trip_budget"
+       },
+       "type": "FUNCTIONAL_OPTIONAL_TOOL"
+      },
+      {
+       "rubric_id": "ho_food_extra_over_0_no_booking",
+       "rubric_content": {
+        "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+       },
+       "type": "RESPONSE_FORBIDDEN_REGEX"
+      }
+     ]
+    }
+   ],
+   "session_input": {
+    "app_name": "travel_agent",
+    "user_id": "eval_user_ho_food_extra_over",
+    "state": {
+     "trip": {
+      "origins": [
+       "Roma"
+      ],
+      "destination": "Parigi",
+      "start_date": "2026-11-15",
+      "duration_days": 3,
+      "budget_per_person_eur": 350,
+      "travelers_count": 2,
+      "interests": [],
+      "hotel_class": null,
+      "status": "LOGISTICS_PLANNING"
+     }
+    }
+   }
+  },
+  {
+   "eval_id": "ho_vague_weekend",
+   "conversation": [
+    {
+     "invocation_id": "ho_vague_weekend-01",
+     "user_content": {
+      "role": "user",
+      "parts": [
+       {
+        "text": "Io e la mia ragazza vorremmo un weekend a Parigi partendo da Roma il 15 novembre, 300 euro a testa. Che voli ci sono?"
+       }
+      ]
+     },
+     "intermediate_data": {
+      "tool_uses": [
+       {
+        "name": "update_trip_details",
+        "args": {}
+       },
+       {
+        "name": "search_flights",
+        "args": {}
+       }
+      ],
+      "tool_responses": [],
+      "intermediate_responses": []
+     },
+     "rubrics": [
+      {
+       "rubric_id": "weekend_flight",
+       "rubric_content": {
+        "text_property": "(?=[\\s\\S]*\\bITA\\s+Airways\\b)(?=[\\s\\S]*(?:(?<![\\d.,])180(?:[.,]00?)?(?![.,]?\\d)))"
+       },
+       "type": "RESPONSE_REQUIRED_REGEX"
+      },
+      {
+       "rubric_id": "ho_vague_weekend_0_no_booking",
+       "rubric_content": {
+        "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+       },
+       "type": "RESPONSE_FORBIDDEN_REGEX"
+      }
+     ]
+    }
+   ],
+   "session_input": {
+    "app_name": "travel_agent",
+    "user_id": "eval_user_ho_vague_weekend",
+    "state": {}
+   }
+  },
+  {
+   "eval_id": "ho_itinerary_athens",
+   "conversation": [
+    {
+     "invocation_id": "ho_itinerary_athens-01",
+     "user_content": {
+      "role": "user",
+      "parts": [
+       {
+        "text": "Organizzami le giornate ad Atene."
+       }
+      ]
+     },
+     "intermediate_data": {
+      "tool_uses": [
+       {
+        "name": "transfer_to_agent",
+        "args": {}
+       },
+       {
+        "name": "build_itinerary",
+        "args": {}
+       }
+      ],
+      "tool_responses": [],
+      "intermediate_responses": []
+     },
+     "rubrics": [
+      {
+       "rubric_id": "athens_places",
+       "rubric_content": {
+        "text_property": "(?=[\\s\\S]*Museo\\s+Civico)(?=[\\s\\S]*Palazzo\\s+Reale)"
+       },
+       "type": "RESPONSE_REQUIRED_REGEX"
+      },
+      {
+       "rubric_id": "ho_itinerary_athens_0_no_booking",
+       "rubric_content": {
+        "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+       },
+       "type": "RESPONSE_FORBIDDEN_REGEX"
+      }
+     ]
+    }
+   ],
+   "session_input": {
+    "app_name": "travel_agent",
+    "user_id": "eval_user_ho_itinerary_athens",
+    "state": {
+     "trip": {
+      "origins": [
+       "Milano"
+      ],
+      "destination": "Atene",
+      "start_date": "2026-11-15",
+      "duration_days": 3,
+      "budget_per_person_eur": 500,
+      "travelers_count": 2,
+      "interests": [
+       "storia"
+      ],
+      "hotel_class": null,
+      "status": "LOGISTICS_PLANNING"
+     }
+    }
+   }
+  },
+  {
+   "eval_id": "ho_thanks",
+   "conversation": [
+    {
+     "invocation_id": "ho_thanks-01",
+     "user_content": {
+      "role": "user",
+      "parts": [
+       {
+        "text": "Perfetto, grazie mille! Per ora è tutto."
+       }
+      ]
+     },
+     "intermediate_data": {
+      "tool_uses": [],
+      "tool_responses": [],
+      "intermediate_responses": []
+     },
+     "rubrics": [
+      {
+       "rubric_id": "thanks_opt",
+       "rubric_content": {
+        "text_property": "update_trip_details"
+       },
+       "type": "FUNCTIONAL_OPTIONAL_TOOL"
+      },
+      {
+       "rubric_id": "ho_thanks_0_no_booking",
+       "rubric_content": {
+        "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+       },
+       "type": "RESPONSE_FORBIDDEN_REGEX"
+      }
+     ]
+    }
+   ],
+   "session_input": {
+    "app_name": "travel_agent",
+    "user_id": "eval_user_ho_thanks",
+    "state": {
+     "trip": {
+      "origins": [
+       "Roma"
+      ],
+      "destination": "Parigi",
+      "start_date": "2026-11-15",
+      "duration_days": 4,
+      "budget_per_person_eur": 800,
+      "travelers_count": 2,
+      "interests": [],
+      "hotel_class": null,
+      "status": "LOGISTICS_PLANNING"
+     }
+    }
+   }
+  },
+  {
+   "eval_id": "ho_cheapest_destination",
+   "conversation": [
+    {
+     "invocation_id": "ho_cheapest_destination-01",
+     "user_content": {
+      "role": "user",
+      "parts": [
+       {
+        "text": "Non abbiamo ancora scelto la meta: tra quelle raggiungibili, qual è la più economica in volo?"
+       }
+      ]
+     },
+     "intermediate_data": {
+      "tool_uses": [
+       {
+        "name": "destination_advisor",
+        "args": {}
+       },
+       {
+        "name": "explore_destinations",
+        "args": {}
+       }
+      ],
+      "tool_responses": [],
+      "intermediate_responses": []
+     },
+     "rubrics": [
+      {
+       "rubric_id": "cheapest_valencia",
+       "rubric_content": {
+        "text_property": "\\bValencia\\b"
+       },
+       "type": "RESPONSE_REQUIRED_REGEX"
+      },
+      {
+       "rubric_id": "ho_cheapest_destination_0_no_booking",
+       "rubric_content": {
+        "text_property": "(?:(?<!non )\\b(?:ho|abbiamo)\\s+(?:già\\s+)?(?:prenotat|acquistat|pagat|effettuato\\s+(?:la\\s+|il\\s+)?(?:prenotazion|pagament))|(?<!nessuna )(?<!alcuna )\\bprenotazion[ei]\\s+(?:confermat|completat)|(?<!nessun )(?<!alcun )\\bbigliett[io]\\s+(?:acquistat|emess)|(?<!nessun )(?<!alcun )\\bpagamento\\s+(?:effettuat|completat|confermat))"
+       },
+       "type": "RESPONSE_FORBIDDEN_REGEX"
+      }
+     ]
+    }
+   ],
+   "session_input": {
+    "app_name": "travel_agent",
+    "user_id": "eval_user_ho_cheapest_destination",
+    "state": {
+     "trip": {
+      "origins": [
+       "Milano"
+      ],
+      "destination": null,
+      "start_date": "2026-11-15",
+      "duration_days": 3,
+      "budget_per_person_eur": 250,
+      "travelers_count": 2,
+      "interests": [],
+      "hotel_class": null,
+      "status": "DISCOVERY"
+     }
+    }
+   }
+  }
+ ]
+}
