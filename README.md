@@ -105,16 +105,6 @@ Il livello di ragionamento si regola con una sola variabile, `REASONING_EFFORT` 
 
 ### 4. Avviare l'Applicazione
 
-Puoi interagire con l'agente attraverso due modalità:
-
-#### Modalità 1: Runner da Terminale (CLI interattivo)
-Per una sessione conversazionale rapida direttamente da shell con visualizzazione in tempo reale delle chiamate ai tool e dello stato JSON:
-```bash
-source .venv/bin/activate
-python demo.py
-```
-
-#### Modalità 2: Google ADK Web
 Per ispezionare il grafo degli agenti, la chat e l'esecuzione step-by-step tramite l'interfaccia web nativa di Google ADK:
 ```bash
 source .venv/bin/activate
@@ -122,7 +112,7 @@ adk web --host 127.0.0.1 --port 8000 --allow_origins '*' .
 ```
 Apri il browser su: **<http://127.0.0.1:8000>** e seleziona **`travel_agent`**.
 
-Entrambe le modalità usano l'`App` esportata dal pacchetto (`travel_agent/app.py`), quindi con i plugin e la compattazione della cronologia attivi se configurati.
+ADK Web usa l'`App` esportata dal pacchetto (`travel_agent/app.py`), quindi con i plugin e la compattazione della cronologia attivi se configurati.
 
 #### Telemetria con Arize Phoenix (opzionale)
 Il progetto include solo il client di tracciamento (`arize-phoenix-otel`). Il server Phoenix va avviato a parte, perché il pacchetto `arize-phoenix` ha dipendenze incompatibili con `litellm`:
@@ -197,7 +187,7 @@ Tutte le interazioni esterne sono centralizzate per garantire massima manutenibi
 
 ## Scenari di Test Consigliati per la Valutazione
 
-Per valutare il comportamento dell'assistente, è possibile sottoporre i seguenti prompt (da web o da terminale):
+Per valutare il comportamento dell'assistente, è possibile sottoporre i seguenti prompt (da ADK Web):
 
 ### Scenario 1: Flusso Completo (All-in-One)
 > *"Voglio andare a Barcellona per 4 giorni a metà ottobre in 2 persone, partendo da Verona. Abbiamo un budget di circa 500€ a persona e ci piacciono arte, architettura e buon cibo. Trovaci i voli e preparaci un itinerario giorno per giorno."*
